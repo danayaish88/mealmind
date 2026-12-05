@@ -1,8 +1,13 @@
 asgiref==3.13.0
-Django==5.2.20
+cffi==2.1.1
+cryptography==51.0.1
+dj-database-url==3.1.2
 django-cors-headers==4.9.0
+Django==5.2.20
 djangorestframework==3.18.3
-psycopg==3.3.9
 psycopg-binary==3.3.9
+psycopg==3.3.9
+pycparser==3.12
+PyJWT[crypto]==2.15.1
 python-dotenv==1.2.4
 sqlparse==0.6.1

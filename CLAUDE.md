@@ -9,8 +9,9 @@ The repository (`AI-meal-prep`) is still an early-stage scaffold. The only worki
 ## Stack
 
 - **Backend** (`backend/`): Django 5.2 LTS, Django REST Framework, PostgreSQL through psycopg 3, `django-cors-headers`, and `python-dotenv`. Python 3.13 (3.10+ works).
-- **Frontend** (`frontend/`): React 19 and Vite 8, plain JavaScript (JSX, no TypeScript), linted with oxlint.
-- **Database**: Postgres 16 from `docker-compose.yml` (db, user and password are all `meal_prep`), or a local Postgres install.
+- **Frontend** (`frontend/`): React 19, Vite 8 and `@supabase/supabase-js`, TypeScript 7 in strict mode (`.ts`/`.tsx`; write no new `.js`/`.jsx` files), linted with oxlint.
+- **Database**: PostgreSQL, configured by a single `DATABASE_URL` (parsed with `dj-database-url`). Local development uses Postgres 16 from `docker-compose.yml` (db, user and password are all `meal_prep`; this is also the default URL). Hosted environments use **Supabase**, but only as a Postgres host: Django owns the schema, migrations and API. Supabase Storage and the Data API are not used.
+- **Auth**: Supabase Auth (see Architecture).
 
 ## Commands
 
@@ -31,7 +32,8 @@ Frontend commands run from `frontend/`:
 ```sh
 npm install
 npm run dev       # http://localhost:5173
-npm run build     # output to dist/
+npm run build     # type-checks with tsc, then builds to dist/
+npm run typecheck # tsc only (Vite itself does not check types)
 npm run lint      # oxlint
 ```
 
@@ -41,13 +43,24 @@ There is no frontend test runner yet.
 
 - `backend/config/` holds the Django project. `settings.py` reads all configuration from `backend/.env` (see `.env.example`). `urls.py` mounts `admin/` and sends `api/` to the `api` app.
 - `backend/api/` is the single Django app. Its endpoints live in `views.py` (DRF function views using `@api_view`) and are routed in `api/urls.py`, so every URL there is served under `/api/`.
-- `frontend/src/` holds the React app. `main.jsx` mounts `App.jsx`. The app calls the backend with relative paths such as `fetch('/api/...')`.
+- `frontend/src/` holds the React app. `main.tsx` mounts `App.tsx`. The app calls the backend with relative paths such as `fetch('/api/...')`.
+- **API types**: the shapes of Django responses live in `frontend/src/lib/types.ts` and are written by hand. When you change what a Django view returns, update the matching type in the same change.
+- **Auth flow**: the browser signs in with Supabase Auth (`frontend/src/lib/supabase.ts`, `useSession.ts`). Call Django with `apiFetch()` from `frontend/src/lib/api.ts`, which adds `Authorization: Bearer <access token>`. On the backend, `api/authentication.py` (`SupabaseJWTAuthentication`) verifies the token against the project's JWKS (`SUPABASE_URL/auth/v1/.well-known/jwks.json`, ES256/RS256, audience `authenticated`). It maps the user to a Django `User` whose `username` is the Supabase user id (`sub`) and syncs `email`. To get the current user's Supabase id, use `request.user.username`.
+- **Permissions**: DRF defaults to `IsAuthenticated`. Public endpoints must opt out with `@permission_classes([AllowAny])`, like `health`. `GET /api/me/` returns the signed-in user.
 - **Dev wiring**: Vite proxies `/api` to `http://localhost:8000` (`vite.config.js`), so in development the browser sees one origin. CORS is also configured for `localhost:5173` through `CORS_ALLOWED_ORIGINS` if you need to call Django directly.
 
 ## Gotchas
 
 - `DJANGO_SECRET_KEY` is read with `os.environ[...]`, so Django will not start (`KeyError`) unless `backend/.env` exists or the variable is set.
+- Auth needs `SUPABASE_URL` in `backend/.env` and `VITE_SUPABASE_URL` plus `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local`. Without them the app still runs, `supabase` is `null` on the frontend, and Django answers bearer tokens with 401 "Supabase Auth is not configured."
+- Token verification only works with Supabase's asymmetric signing keys. There is no legacy shared-secret (HS256) support, and the secret or service-role key must never appear in the frontend.
+- Auth tests (`api/tests.py`) sign tokens with a locally generated EC key and mock `get_jwks_client`, so they don't need network access or a Supabase project.
+- Frontend env variables must be declared in `frontend/src/vite-env.d.ts` to be typed on `import.meta.env`.
+- Imports between frontend source files include the extension (`./lib/api.ts`), because `tsconfig.json` uses `verbatimModuleSyntax` and `allowImportingTsExtensions`. Import types with `import type`.
 - `DEBUG` defaults to `False`. Set `DJANGO_DEBUG=True` in `.env` for local work. The DRF browsable API is only turned on when `DEBUG` is true; otherwise responses are JSON only.
+- **Supabase connection**: use the session pooler string (port 5432) with `?sslmode=require`. The direct `db.<ref>.supabase.co` host is IPv6-only and fails on many networks. Only if the transaction pooler (port 6543) is used, set `DATABASE_TRANSACTION_POOLER=True` and `DATABASE_CONN_MAX_AGE=0`.
+- **Supabase schema changes**: make every table change with Django migrations, never in the Supabase dashboard or with Supabase SQL migrations, or Django's migration state will drift.
+- **Never run `manage.py test` or `flush` against Supabase.** Tests create and drop a database, so run them against local Postgres.
 - The backend has no SQLite fallback, so Postgres must be running even for `manage.py test`. The test runner creates a `test_meal_prep` database, so the DB user needs the `CREATEDB` privilege. The Docker user has it. A user made with plain `createuser -P` does not; grant it with `ALTER USER meal_prep CREATEDB;`.
 - `.env`, `.venv/`, `node_modules/` and `dist/` are gitignored. Never commit `backend/.env`.
 - When you add a backend dependency, pin it with `==` in `requirements.txt`, matching the existing style.

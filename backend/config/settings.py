@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -82,16 +83,22 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# DATABASE_URL points at the local Docker Postgres by default. For Supabase, use
+# the pooler connection string from the project's Connect dialog (session mode,
+# port 5432) and append ?sslmode=require.
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('POSTGRES_DB', 'meal_prep'),
-        'USER': os.getenv('POSTGRES_USER', 'meal_prep'),
-        'PASSWORD': os.getenv('POSTGRES_PASSWORD', ''),
-        'HOST': os.getenv('POSTGRES_HOST', 'localhost'),
-        'PORT': os.getenv('POSTGRES_PORT', '5432'),
-    }
+    'default': dj_database_url.config(
+        default='postgres://meal_prep:meal_prep@localhost:5432/meal_prep',
+        conn_max_age=int(os.getenv('DATABASE_CONN_MAX_AGE', '60')),
+        conn_health_checks=True,
+    )
 }
+
+# Supabase's transaction-mode pooler (port 6543) doesn't support server-side
+# cursors. Set DATABASE_TRANSACTION_POOLER=True (and DATABASE_CONN_MAX_AGE=0)
+# only when using that connection string.
+if os.getenv('DATABASE_TRANSACTION_POOLER', 'False').lower() == 'true':
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 
 
 # Password validation
@@ -140,7 +147,18 @@ CORS_ALLOWED_ORIGINS = os.getenv(
     'CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'
 ).split(',')
 
+# Supabase Auth: the project URL, e.g. https://<project-ref>.supabase.co
+SUPABASE_URL = os.getenv('SUPABASE_URL', '').rstrip('/')
+
 REST_FRAMEWORK = {
+    # API requests authenticate with a Supabase access token (Bearer header).
+    # Session auth is kept so the browsable API works after logging in to /admin.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'api.authentication.SupabaseJWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # Endpoints require a signed-in user unless they opt out with AllowAny.
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
     'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'] + (
         ['rest_framework.renderers.BrowsableAPIRenderer'] if DEBUG else []
     ),
