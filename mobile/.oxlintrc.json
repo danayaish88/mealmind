@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "react",
+    "oxc",
+    "typescript"
+  ],
+  "rules": {
+    "react/rules-of-hooks": "error"
+  },
+  "ignorePatterns": [
+    "node_modules",
+    ".expo",
+    "dist",
+    "ios",
+    "android"
+  ]
+}

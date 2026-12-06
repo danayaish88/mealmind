@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase.ts'
+import { supabase } from './supabase'
 
 // The current Supabase session: undefined while loading, then a session or null.
 export function useSession(): Session | null | undefined {
