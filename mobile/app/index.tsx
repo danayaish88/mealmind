@@ -69,6 +69,9 @@ export default function Welcome() {
       bounces={false}
       showsVerticalScrollIndicator={false}
     >
+      {/* On a tall phone, half the spare height goes above the doodles. */}
+      <View style={styles.spacer} />
+
       <View style={[styles.field, { width: fieldWidth, height: DOODLE_FIELD_HEIGHT * scale }]}>
         {scattered.map((d) => (
           <Doodle
@@ -105,6 +108,9 @@ export default function Welcome() {
         </Text>
       </View>
 
+      {/* The other half of the spare height, so the button stays at the bottom. */}
+      <View style={styles.spacer} />
+
       {/* 56pt from the bottom, as in the artboard, and clear of the home indicator. */}
       <View style={[styles.actions, { paddingBottom: Math.max(56, insets.bottom + space[3]) - 11 }]}>
         <Button label="Let's cook" arrow />
@@ -121,10 +127,9 @@ const styles = StyleSheet.create({
   intro: { alignItems: 'center', gap: 10, paddingHorizontal: 40 },
   wordmark: { ...type.wordmark, color: colors.red, textAlign: 'center' },
   lead: { ...type.lead, color: colors.navy, textAlign: 'center' },
-  // marginTop 'auto' pins the actions to the bottom on tall phones; on short
-  // ones the screen scrolls instead of overlapping the text.
+  spacer: { flexGrow: 1 },
+  // On short phones the screen scrolls instead of overlapping the text.
   actions: {
-    marginTop: 'auto',
     alignSelf: 'stretch',
     alignItems: 'center',
     paddingTop: space[8],
