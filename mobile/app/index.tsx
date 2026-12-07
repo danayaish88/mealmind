@@ -91,7 +91,7 @@ export default function Welcome() {
 
       {/* 56pt from the bottom, as in the artboard, and clear of the home indicator. */}
       <View style={[styles.actions, { paddingBottom: Math.max(56, insets.bottom + space[3]) - 11 }]}>
-        <Button label="Let's cook" arrow />
+        <Button label="Let's cook" arrow onPress={() => router.push('/sign-up')} />
         <TextLink label="I already have an account" onPress={() => router.push('/sign-in')} />
       </View>
     </ScrollView>
