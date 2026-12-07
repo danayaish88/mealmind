@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Animated, Easing, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { router } from 'expo-router'
+import { Animated, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button } from '@/components/Button'
 import { Doodle } from '@/components/Doodle'
 import type { DoodleName } from '@/components/doodles'
 import { TextLink } from '@/components/TextLink'
-import { useReducedMotion } from '@/lib/useReducedMotion'
+import { useBob } from '@/lib/useBob'
 import { colors, space, type } from '@/theme'
 
 // The "Welcome" artboard is a 390 x 844 phone screen. Doodle positions are in
@@ -32,28 +32,6 @@ const scattered: PlacedDoodle[] = [
   { name: 'lemonSlice', top: 334, left: 34, width: 58, height: 57, rotate: 0 },
 ]
 const hero = { top: 232, left: 108, width: 174, height: 170 }
-
-// The hero doodle's gentle bob: up 6pt and back every 4s. Off with Reduce motion.
-function useBob(): Animated.Value {
-  const reduceMotion = useReducedMotion()
-  const [offset] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    if (reduceMotion) {
-      offset.setValue(0)
-      return
-    }
-    const ease = Easing.inOut(Easing.ease)
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(offset, { toValue: -6, duration: 2000, easing: ease, useNativeDriver: true }),
-        Animated.timing(offset, { toValue: 0, duration: 2000, easing: ease, useNativeDriver: true }),
-      ]),
-    )
-    loop.start()
-    return () => loop.stop()
-  }, [reduceMotion, offset])
-  return offset
-}
 
 export default function Welcome() {
   const { width } = useWindowDimensions()
@@ -114,7 +92,7 @@ export default function Welcome() {
       {/* 56pt from the bottom, as in the artboard, and clear of the home indicator. */}
       <View style={[styles.actions, { paddingBottom: Math.max(56, insets.bottom + space[3]) - 11 }]}>
         <Button label="Let's cook" arrow />
-        <TextLink label="I already have an account" />
+        <TextLink label="I already have an account" onPress={() => router.push('/sign-in')} />
       </View>
     </ScrollView>
   )
