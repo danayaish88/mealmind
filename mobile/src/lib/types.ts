@@ -10,3 +10,17 @@ export interface MeResponse {
   id: string
   email: string
 }
+
+/** One item of GET /api/me/saved-recipes/ (newest save first). */
+export interface SavedRecipe {
+  /** Recipe id */
+  id: number
+  name: string
+  /** Filter label, e.g. "Chicken" */
+  tag: string
+  /** Total time in minutes */
+  minutes: number
+  difficulty: 'easy' | 'medium' | 'hard'
+  /** ISO 8601 */
+  saved_at: string
+}

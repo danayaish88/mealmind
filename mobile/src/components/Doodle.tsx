@@ -29,3 +29,9 @@ export function Doodle({ name, width, height, color = colors.navy, style }: Dood
     </Svg>
   )
 }
+
+// Width over height, from the doodle's viewBox: size a doodle by width alone.
+export function doodleAspect(name: DoodleName): number {
+  const [, , w = 1, h = 1] = doodles[name].viewBox.split(' ').map(Number)
+  return w / h
+}

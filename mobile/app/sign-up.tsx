@@ -4,6 +4,7 @@ import { StyleSheet, Text, View, type TextInputInstance } from 'react-native'
 import { AuthScreen, FormMessage, type PlacedDoodle } from '@/components/AuthScreen'
 import { Button } from '@/components/Button'
 import { TextField } from '@/components/TextField'
+import { goHome } from '@/lib/navigation'
 import { supabase } from '@/lib/supabase'
 import { colors, fonts, space, type } from '@/theme'
 
@@ -79,8 +80,7 @@ export default function SignUp() {
       setMessage('Nearly there: tap the link we sent to your inbox, then sign in.')
       return
     }
-    // TODO: go to Home once it exists. Until then, back to the start.
-    router.replace('/')
+    goHome()
   }
 
   return (

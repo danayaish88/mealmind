@@ -54,3 +54,48 @@ export function EyeOffIcon(props: IconProps) {
     </LineIcon>
   )
 }
+
+// Search, for the search field.
+export function SearchIcon(props: IconProps) {
+  return (
+    <LineIcon size={20} {...props} strokeWidth={2}>
+      <Circle cx={11} cy={11} r={7} />
+      <Path d="m20 20-3.5-3.5" />
+    </LineIcon>
+  )
+}
+
+// Bottom bar tabs: Home, Saved, Shopping list, Profile.
+export function HomeIcon(props: IconProps) {
+  return (
+    <LineIcon {...props} strokeWidth={2}>
+      <Path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+    </LineIcon>
+  )
+}
+
+export function HeartIcon(props: IconProps) {
+  return (
+    <LineIcon {...props} strokeWidth={2}>
+      <Path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+    </LineIcon>
+  )
+}
+
+export function BagIcon(props: IconProps) {
+  return (
+    <LineIcon {...props} strokeWidth={2}>
+      <Path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7z" />
+      <Path d="M8 9l4-5 4 5" />
+    </LineIcon>
+  )
+}
+
+export function UserIcon(props: IconProps) {
+  return (
+    <LineIcon {...props} strokeWidth={2}>
+      <Circle cx={12} cy={8} r={4} />
+      <Path d="M4 21a8 8 0 0 1 16 0" />
+    </LineIcon>
+  )
+}

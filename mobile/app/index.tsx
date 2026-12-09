@@ -1,4 +1,4 @@
-import { router } from 'expo-router'
+import { Redirect, router } from 'expo-router'
 import { Animated, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button } from '@/components/Button'
@@ -6,6 +6,7 @@ import { Doodle } from '@/components/Doodle'
 import type { DoodleName } from '@/components/doodles'
 import { TextLink } from '@/components/TextLink'
 import { useBob } from '@/lib/useBob'
+import { useSession } from '@/lib/useSession'
 import { colors, space, type } from '@/theme'
 
 // The "Welcome" artboard is a 390 x 844 phone screen. Doodle positions are in
@@ -38,6 +39,12 @@ export default function Welcome() {
   const insets = useSafeAreaInsets()
   const bob = useBob()
   const scale = Math.min(1, width / DESIGN_WIDTH)
+
+  // Signed-in cooks go straight to Home. While the saved session loads, show
+  // the cream ground so Welcome doesn't flash.
+  const session = useSession()
+  if (session === undefined) return <View style={styles.screen} />
+  if (session) return <Redirect href="/home" />
   const fieldWidth = DESIGN_WIDTH * scale
 
   return (

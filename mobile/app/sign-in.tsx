@@ -5,6 +5,7 @@ import { AuthScreen, FormMessage, type PlacedDoodle } from '@/components/AuthScr
 import { Button } from '@/components/Button'
 import { TextField } from '@/components/TextField'
 import { TextLink } from '@/components/TextLink'
+import { goHome } from '@/lib/navigation'
 import { supabase } from '@/lib/supabase'
 import { space } from '@/theme'
 
@@ -54,8 +55,7 @@ export default function SignIn() {
       setError(friendlyError(authError.message))
       return
     }
-    // TODO: go to Home once it exists. Until then, back to the start.
-    router.replace('/')
+    goHome()
   }
 
   return (
