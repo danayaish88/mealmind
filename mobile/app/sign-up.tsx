@@ -61,9 +61,17 @@ export default function SignUp() {
       // Saved on the Supabase user as user_metadata.name.
       options: { data: { name: name.trim() } },
     })
+    
+    if (__DEV__) console.log('[sign-up]', { data, error })
     setBusy(false)
     if (error) {
       setMessage(friendlyError(error.message))
+      return
+    }
+    // With email confirmation on, Supabase doesn't report an existing email as an
+    // error: it returns a placeholder user with no identities and sends no email.
+    if (data.user && data.user.identities?.length === 0) {
+      setMessage(friendlyError('already registered'))
       return
     }
     if (!data.session) {
