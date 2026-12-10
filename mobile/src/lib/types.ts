@@ -21,6 +21,8 @@ export interface SavedRecipe {
   /** Total time in minutes */
   minutes: number
   difficulty: 'easy' | 'medium' | 'hard'
+  /** Where the recipe came from, e.g. a TikTok or Instagram post; "" if unknown */
+  url: string
   /** ISO 8601 */
   saved_at: string
 }

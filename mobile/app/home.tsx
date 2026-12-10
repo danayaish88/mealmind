@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BottomBar, useBottomBarSpace, type Tab } from '@/components/BottomBar'
 import { CategoryCircle } from '@/components/CategoryCircle'
-import { Doodle } from '@/components/Doodle'
+import { Doodle, doodleAspect } from '@/components/Doodle'
 import type { DoodleName } from '@/components/doodles'
 import { FilterChip } from '@/components/FilterChip'
 import { RecipeRow } from '@/components/RecipeRow'
@@ -70,11 +70,7 @@ export default function Home() {
   const active = tags.includes(filter) ? filter : ALL
   const shown = active === ALL ? recipes : recipes.filter((r) => r.tag === active)
   const empty = saved.status === 'ready' && recipes.length === 0
-  const count = empty
-    ? 'None yet'
-    : active === ALL
-      ? `${shown.length} saved`
-      : `${shown.length} of ${recipes.length}`
+  const count = active === ALL ? `${shown.length} saved` : `${shown.length} of ${recipes.length}`
 
   function selectTab(tab: Tab) {
     if (tab === 'home') scrollRef.current?.scrollTo({ y: 0, animated: true })
@@ -99,51 +95,57 @@ export default function Home() {
           />
         }
       >
-        {doodles.map((d) => (
-          <Doodle
-            key={d.name}
-            name={d.name}
-            width={d.width * scale}
-            height={d.height * scale}
-            style={{
-              position: 'absolute',
-              top: d.top + (paddingTop - DESIGN_TOP),
-              left: d.left * scale,
-              transform: [{ rotate: `${d.rotate}deg` }],
-            }}
-          />
-        ))}
+        {/* The "Home, nothing saved" artboard drops the header doodles. */}
+        {!empty &&
+          doodles.map((d) => (
+            <Doodle
+              key={d.name}
+              name={d.name}
+              width={d.width * scale}
+              height={d.height * scale}
+              style={{
+                position: 'absolute',
+                top: d.top + (paddingTop - DESIGN_TOP),
+                left: d.left * scale,
+                transform: [{ rotate: `${d.rotate}deg` }],
+              }}
+            />
+          ))}
 
         <Text style={styles.greeting}>{firstName ? `Hi ${firstName}` : 'Hi there'}</Text>
         <Text style={[styles.headline, { maxWidth: headlineWidth }]} accessibilityRole="header">
           What are we cooking today?
         </Text>
 
-        <Text style={[styles.sectionHead, styles.moodHead]} accessibilityRole="header">
-          Cook by mood
-        </Text>
-        <View style={styles.categories}>
-          {categories.map((c) => (
-            // TODO: open the category once recipes exist.
-            <CategoryCircle key={c.label} {...c} />
-          ))}
-        </View>
+        {!empty && (
+          <>
+            <Text style={[styles.sectionHead, styles.moodHead]} accessibilityRole="header">
+              Cook by mood
+            </Text>
+            <View style={styles.categories}>
+              {categories.map((c) => (
+                // TODO: open the category once recipes exist.
+                <CategoryCircle key={c.label} {...c} />
+              ))}
+            </View>
 
-        <View style={styles.search}>
-          <SearchField
-            accessibilityLabel="Search recipes"
-            value={query}
-            onChangeText={setQuery}
-            // TODO: search once the backend has recipes.
-          />
-        </View>
+            <View style={styles.search}>
+              <SearchField
+                accessibilityLabel="Search recipes"
+                value={query}
+                onChangeText={setQuery}
+                // TODO: search once the backend has recipes.
+              />
+            </View>
 
-        <View style={styles.savedHead}>
-          <Text style={styles.sectionHead} accessibilityRole="header">
-            Saved recipes
-          </Text>
-          {saved.status === 'ready' && <Text style={type.meta}>{count}</Text>}
-        </View>
+            <View style={styles.savedHead}>
+              <Text style={styles.sectionHead} accessibilityRole="header">
+                Saved recipes
+              </Text>
+              {saved.status === 'ready' && <Text style={type.meta}>{count}</Text>}
+            </View>
+          </>
+        )}
 
         {recipes.length > 0 && (
           <ScrollView
@@ -160,10 +162,10 @@ export default function Home() {
           </ScrollView>
         )}
 
-        {/* The "Home, nothing saved yet" artboard. */}
+        {/* The "Home, nothing saved" artboard: centred in the space below the headline. */}
         {empty && (
           <View style={styles.empty}>
-            <Doodle name="lemon" width={56} height={68} style={styles.emptyDoodle} />
+            <Doodle name="cookAndPlate" width={150} height={150 / doodleAspect('cookAndPlate')} />
             <Text style={styles.emptyTitle}>No saved recipes yet</Text>
             <Text style={styles.emptyText}>Share any recipe from TikTok or Instagram.</Text>
           </View>
@@ -210,8 +212,13 @@ const styles = StyleSheet.create({
   filters: { flexGrow: 0, marginTop: space[2], marginHorizontal: -space[7] },
   filtersContent: { alignItems: 'center', gap: space[1], paddingHorizontal: space[7] },
   list: { marginTop: space[2], gap: space[2] },
-  empty: { marginTop: space[5], paddingHorizontal: space[5], alignItems: 'center' },
-  emptyDoodle: { transform: [{ rotate: '-8deg' }] },
+  empty: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: space[5],
+    paddingVertical: space[3],
+  },
   emptyTitle: { ...type.section, color: colors.navy, textAlign: 'center', marginTop: 10 },
   // 15pt like body-strong, at regular weight, as in the artboard.
   emptyText: {
