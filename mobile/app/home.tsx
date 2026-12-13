@@ -73,7 +73,6 @@ export default function Home() {
   const empty = ready && recipes.length === 0
   const count = active === ALL ? `${shown.length} saved` : `${shown.length} of ${recipes.length}`
 
-
   function selectTab(tab: Tab) {
     if (tab === 'home') scrollRef.current?.scrollTo({ y: 0, animated: true })
     // TODO: Saved, Shopping list and Profile once those screens exist.
@@ -201,6 +200,7 @@ export default function Home() {
         )}
       </ScrollView>
 
+      {/* TODO: pass onAdd once the add-recipe flow exists. */}
       <BottomBar active="home" onSelect={selectTab} />
     </View>
   )

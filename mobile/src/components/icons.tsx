@@ -65,6 +65,15 @@ export function SearchIcon(props: IconProps) {
   )
 }
 
+// Add, for the add button in the bottom bar.
+export function PlusIcon(props: IconProps) {
+  return (
+    <LineIcon size={28} {...props} strokeWidth={2.6}>
+      <Path d="M12 5v14M5 12h14" />
+    </LineIcon>
+  )
+}
+
 // Bottom bar tabs: Home, Saved, Shopping list, Profile.
 export function HomeIcon(props: IconProps) {
   return (
