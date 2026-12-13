@@ -69,8 +69,10 @@ export default function Home() {
   // If the chosen tag's last recipe was unsaved, fall back to All.
   const active = tags.includes(filter) ? filter : ALL
   const shown = active === ALL ? recipes : recipes.filter((r) => r.tag === active)
-  const empty = saved.status === 'ready' && recipes.length === 0
+  const ready = saved.status === 'ready'
+  const empty = ready && recipes.length === 0
   const count = active === ALL ? `${shown.length} saved` : `${shown.length} of ${recipes.length}`
+
 
   function selectTab(tab: Tab) {
     if (tab === 'home') scrollRef.current?.scrollTo({ y: 0, animated: true })
@@ -95,8 +97,22 @@ export default function Home() {
           />
         }
       >
+        {/* Until the recipes arrive, show only the loading or error message. */}
+        {!ready && (
+          <View style={styles.status}>
+            {saved.status === 'loading' ? (
+              <Text style={type.meta}>Fetching your recipes…</Text>
+            ) : (
+              <Text style={[type.meta, styles.statusText]} accessibilityRole="alert">
+                We couldn't load your recipes. Pull down to try again.
+              </Text>
+            )}
+          </View>
+        )}
+
         {/* The "Home, nothing saved" artboard drops the header doodles. */}
-        {!empty &&
+        {ready &&
+          !empty &&
           doodles.map((d) => (
             <Doodle
               key={d.name}
@@ -112,12 +128,16 @@ export default function Home() {
             />
           ))}
 
-        <Text style={styles.greeting}>{firstName ? `Hi ${firstName}` : 'Hi there'}</Text>
-        <Text style={[styles.headline, { maxWidth: headlineWidth }]} accessibilityRole="header">
-          What are we cooking today?
-        </Text>
+        {ready && (
+          <>
+            <Text style={styles.greeting}>{firstName ? `Hi ${firstName}` : 'Hi there'}</Text>
+            <Text style={[styles.headline, { maxWidth: headlineWidth }]} accessibilityRole="header">
+              What are we cooking today?
+            </Text>
+          </>
+        )}
 
-        {!empty && (
+        {ready && !empty && (
           <>
             <Text style={[styles.sectionHead, styles.moodHead]} accessibilityRole="header">
               Cook by mood
@@ -142,7 +162,7 @@ export default function Home() {
               <Text style={styles.sectionHead} accessibilityRole="header">
                 Saved recipes
               </Text>
-              {saved.status === 'ready' && <Text style={type.meta}>{count}</Text>}
+              <Text style={type.meta}>{count}</Text>
             </View>
           </>
         )}
@@ -171,18 +191,14 @@ export default function Home() {
           </View>
         )}
 
-        <View style={styles.list}>
-          {saved.status === 'loading' && <Text style={type.meta}>Fetching your recipes…</Text>}
-          {saved.status === 'error' && (
-            <Text style={type.meta} accessibilityRole="alert">
-              We couldn't load your recipes. Pull down to try again.
-            </Text>
-          )}
-          {shown.map((r) => (
-            // TODO: open the recipe once the Recipe screen exists.
-            <RecipeRow key={r.id} name={r.name} tag={r.tag} meta={recipeMeta(r)} />
-          ))}
-        </View>
+        {shown.length > 0 && (
+          <View style={styles.list}>
+            {shown.map((r) => (
+              // TODO: open the recipe once the Recipe screen exists.
+              <RecipeRow key={r.id} name={r.name} tag={r.tag} meta={recipeMeta(r)} />
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       <BottomBar active="home" onSelect={selectTab} />
@@ -211,6 +227,9 @@ const styles = StyleSheet.create({
   // chips when a filter made the list short. Keep the row its own height.
   filters: { flexGrow: 0, marginTop: space[2], marginHorizontal: -space[7] },
   filtersContent: { alignItems: 'center', gap: space[1], paddingHorizontal: space[7] },
+  // Centred in the screen while the recipes load.
+  status: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: space[5] },
+  statusText: { textAlign: 'center' },
   list: { marginTop: space[2], gap: space[2] },
   empty: {
     flexGrow: 1,
