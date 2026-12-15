@@ -26,6 +26,7 @@ python manage.py migrate
 python manage.py runserver           # http://localhost:8000 (this computer only)
 python manage.py runserver 0.0.0.0:8000   # reachable from a phone on the same Wi-Fi
 python manage.py makemigrations api  # after changing models
+pip install pip-tools && pip-compile --strip-extras requirements.in   # after editing requirements.in
 python manage.py test                # all tests
 python manage.py test api.tests.SomeTestCase.test_method   # a single test
 ```
@@ -73,7 +74,7 @@ There is no simulator or emulator set up on the dev machine: run the app on a ph
 - **Never run `manage.py test` or `flush` against Supabase.** Tests create and drop a database, so run them against local Postgres.
 - The backend has no SQLite fallback, so Postgres must be running even for `manage.py test`. The test runner creates a `test_meal_prep` database, so the DB user needs the `CREATEDB` privilege. The Docker user has it. A user made with plain `createuser -P` does not; grant it with `ALTER USER meal_prep CREATEDB;`.
 - `.env`, `.env*.local`, `.venv/`, `node_modules/` and `.expo/` are gitignored. Never commit `backend/.env` or `mobile/.env.local`.
-- When you add a backend dependency, pin it with `==` in `requirements.txt`, matching the existing style.
+- **Backend dependencies:** list direct dependencies in `backend/requirements.in`, then run `pip-compile --strip-extras requirements.in` (from `backend/`, with `pip-tools` installed in the venv) to regenerate the fully pinned `requirements.txt`. Never edit `requirements.txt` by hand; commit both files. `pip-compile --upgrade-package <name> --strip-extras requirements.in` bumps one package.
 - Every Django route currently ends with a trailing slash (`/api/health/`). Keep it in `apiFetch` paths, because Django's `APPEND_SLASH` cannot redirect a POST.
 
 ## Design system: always use it for UI
