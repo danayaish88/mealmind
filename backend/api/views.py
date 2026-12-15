@@ -1,7 +1,12 @@
-from django.db import connection
+from django.db import connection, transaction
+from django.db.models import F
+from rest_framework import mixins, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+from .models import Recipe, SavedRecipe
+from .serializers import RecipeSerializer
 
 
 @api_view(['GET'])
@@ -22,19 +27,34 @@ def me(request):
     return Response({'id': request.user.username, 'email': request.user.email})
 
 
-@api_view(['GET'])
-def saved_recipes(request):
-    """The signed-in cook's saved recipes, most recently saved first."""
-    saves = request.user.saved_recipes.select_related('recipe')
-    return Response([
-        {
-            'id': save.recipe.id,
-            'name': save.recipe.name,
-            'tag': save.recipe.tag,
-            'minutes': save.recipe.minutes,
-            'difficulty': save.recipe.difficulty,
-            'url': save.recipe.url,
-            'saved_at': save.saved_at,
-        }
-        for save in saves
-    ])
+class RecipeViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """The signed-in cook's saved recipes, most recently saved first.
+
+    POST creates a recipe and saves it for the cook. A recipe the cook hasn't
+    saved is a 404.
+    """
+
+    serializer_class = RecipeSerializer
+
+    def get_queryset(self):
+        # Filtering before annotating makes saved_at come from this cook's save.
+        return (
+            Recipe.objects.filter(saves__user=self.request.user)
+            .annotate(saved_at=F('saves__saved_at'))
+            .order_by('-saved_at', '-saves__id')
+        )
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            recipe = serializer.save()
+            save = SavedRecipe.objects.create(user=self.request.user, recipe=recipe)
+        recipe.saved_at = save.saved_at
+
+    def get_success_headers(self, data):
+        # DRF would put the recipe's `url` (its source post) in Location.
+        return {}

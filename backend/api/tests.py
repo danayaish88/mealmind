@@ -89,18 +89,21 @@ class SupabaseAuthTests(SupabaseTestCase):
         self.assertEqual(self.client.get('/api/health/').status_code, 200)
 
 
-class SavedRecipesTests(SupabaseTestCase):
-    """GET /api/me/saved-recipes/ returns only the signed-in cook's saves."""
+class RecipesTests(SupabaseTestCase):
+    """/api/me/recipes/ lists, shows and creates the signed-in cook's recipes."""
 
-    def get_saved(self):
-        return self.client.get(
-            '/api/me/saved-recipes/', HTTP_AUTHORIZATION=f'Bearer {self.make_token()}'
-        )
+    def auth(self):
+        return {'HTTP_AUTHORIZATION': f'Bearer {self.make_token()}'}
 
-    def test_saved_recipes_require_sign_in(self):
-        self.assertEqual(self.client.get('/api/me/saved-recipes/').status_code, 401)
+    def get_recipes(self):
+        return self.client.get('/api/me/recipes/', **self.auth())
 
-    def test_saved_recipes_lists_only_own_saves_newest_first(self):
+    def test_recipes_require_sign_in(self):
+        self.assertEqual(self.client.get('/api/me/recipes/').status_code, 401)
+        self.assertEqual(self.client.post('/api/me/recipes/', {}).status_code, 401)
+        self.assertEqual(self.client.get('/api/me/recipes/1/').status_code, 401)
+
+    def test_recipes_lists_only_own_saves_newest_first(self):
         cook = get_user_model().objects.create(username=self.user_id)
         other = get_user_model().objects.create(username=str(uuid.uuid4()))
         pizza = Recipe.objects.create(name='Margherita pizza', tag='Veggie', minutes=40, difficulty='easy')
@@ -113,7 +116,7 @@ class SavedRecipesTests(SupabaseTestCase):
         SavedRecipe.objects.create(user=cook, recipe=stew)
         SavedRecipe.objects.create(user=other, recipe=kofta)
 
-        response = self.get_saved()
+        response = self.get_recipes()
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual([r['name'] for r in body], ['Lamb stew', 'Margherita pizza'])
@@ -129,5 +132,63 @@ class SavedRecipesTests(SupabaseTestCase):
             },
         )
 
-    def test_saved_recipes_empty_for_new_cook(self):
-        self.assertEqual(self.get_saved().json(), [])
+    def test_recipes_empty_for_new_cook(self):
+        self.assertEqual(self.get_recipes().json(), [])
+
+    def test_recipe_detail_returns_own_recipe(self):
+        cook = get_user_model().objects.create(username=self.user_id)
+        pizza = Recipe.objects.create(name='Margherita pizza', tag='Veggie', minutes=40, difficulty='easy')
+        SavedRecipe.objects.create(user=cook, recipe=pizza)
+
+        response = self.client.get(f'/api/me/recipes/{pizza.id}/', **self.auth())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['name'], 'Margherita pizza')
+        self.assertIn('saved_at', response.json())
+
+    def test_recipe_detail_hides_other_cooks_recipes(self):
+        other = get_user_model().objects.create(username=str(uuid.uuid4()))
+        kofta = Recipe.objects.create(name='Kofta', tag='Kofta', minutes=30, difficulty='medium')
+        SavedRecipe.objects.create(user=other, recipe=kofta)
+
+        self.assertEqual(self.client.get(f'/api/me/recipes/{kofta.id}/', **self.auth()).status_code, 404)
+        self.assertEqual(self.client.get('/api/me/recipes/999999/', **self.auth()).status_code, 404)
+
+    def test_create_recipe_saves_it_for_the_cook(self):
+        response = self.client.post(
+            '/api/me/recipes/',
+            {'name': 'Shakshuka', 'tag': 'Eggs', 'minutes': 25, 'difficulty': 'easy'},
+            format='json',
+            **self.auth(),
+        )
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(
+            {k: v for k, v in body.items() if k not in ('id', 'saved_at')},
+            {'name': 'Shakshuka', 'tag': 'Eggs', 'minutes': 25, 'difficulty': 'easy', 'url': ''},
+        )
+        self.assertTrue(
+            SavedRecipe.objects.filter(user__username=self.user_id, recipe_id=body['id']).exists()
+        )
+        self.assertEqual([r['id'] for r in self.get_recipes().json()], [body['id']])
+
+    def test_create_recipe_rejects_invalid_data(self):
+        response = self.client.post(
+            '/api/me/recipes/',
+            {'name': '', 'tag': 'Eggs', 'minutes': -5, 'difficulty': 'impossible'},
+            format='json',
+            **self.auth(),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'name', 'minutes', 'difficulty'})
+        self.assertFalse(Recipe.objects.exists())
+
+    def test_saved_at_is_the_cooks_own_save(self):
+        cook = get_user_model().objects.create(username=self.user_id)
+        other = get_user_model().objects.create(username=str(uuid.uuid4()))
+        pizza = Recipe.objects.create(name='Margherita pizza', tag='Veggie', minutes=40, difficulty='easy')
+        mine = SavedRecipe.objects.create(user=cook, recipe=pizza)
+        SavedRecipe.objects.create(user=other, recipe=pizza)
+
+        body = self.get_recipes().json()
+        self.assertEqual(len(body), 1)
+        self.assertEqual(body[0]['saved_at'], mine.saved_at.isoformat().replace('+00:00', 'Z'))

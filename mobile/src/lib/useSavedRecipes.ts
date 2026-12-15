@@ -22,15 +22,15 @@ export function useSavedRecipes() {
     if (isRefresh) setRefreshing(true)
     let next: State
     try {
-      const response = await apiFetch('/api/me/saved-recipes/')
+      const response = await apiFetch('/api/me/recipes/')
       const body: unknown = await response.json().catch(() => null)
-      if (__DEV__) console.log('[saved-recipes]', response.status, body)
+      if (__DEV__) console.log('[recipes]', response.status, body)
       next =
         response.ok && Array.isArray(body)
           ? { status: 'ready', recipes: body as SavedRecipe[] }
           : { status: 'error' }
     } catch (error) {
-      if (__DEV__) console.log('[saved-recipes] request failed', error)
+      if (__DEV__) console.log('[recipes] request failed', error)
       next = { status: 'error' }
     }
     if (request !== latest.current) return
