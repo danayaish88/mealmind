@@ -10,4 +10,5 @@ class RecipeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Recipe
-        fields = ['id', 'name', 'tag', 'minutes', 'difficulty', 'url', 'saved_at']
+        fields = ['id', 'name', 'tag', 'minutes', 'difficulty', 'url', 'caption', 'saved_at']
+        read_only_fields = ['caption']

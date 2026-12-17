@@ -23,6 +23,8 @@ export interface SavedRecipe {
   difficulty: 'easy' | 'medium' | 'hard'
   /** Where the recipe came from, e.g. a TikTok or Instagram post; "" if unknown */
   url: string
+  /** Caption of the post at `url`. Read in the background after POST, so "" at first (and if it couldn't be read). */
+  caption: string
   /** ISO 8601 */
   saved_at: string
 }

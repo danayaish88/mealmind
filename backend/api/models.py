@@ -16,6 +16,7 @@ class Recipe(models.Model):
     # Where the recipe came from, e.g. the TikTok or Instagram post a cook shared.
     # Social links carry long tracking queries, so allow more than the default 200.
     url = models.URLField(max_length=500, blank=True)
+    caption = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -5,6 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .captions import save_caption_in_background
 from .models import Recipe, SavedRecipe
 from .serializers import RecipeSerializer
 
@@ -35,8 +36,9 @@ class RecipeViewSet(
 ):
     """The signed-in cook's saved recipes, most recently saved first.
 
-    POST creates a recipe and saves it for the cook. A recipe the cook hasn't
-    saved is a 404.
+    POST creates a recipe and saves it for the cook, then reads its post's
+    caption in the background (`caption` is "" in the response and is filled in
+    later). A recipe the cook hasn't saved is a 404.
     """
 
     serializer_class = RecipeSerializer
@@ -53,6 +55,11 @@ class RecipeViewSet(
         with transaction.atomic():
             recipe = serializer.save()
             save = SavedRecipe.objects.create(user=self.request.user, recipe=recipe)
+            if recipe.url:
+                # Only once the recipe is committed, so the task can find it.
+                transaction.on_commit(
+                    lambda: save_caption_in_background(recipe.pk, recipe.url)
+                )
         recipe.saved_at = save.saved_at
 
     def get_success_headers(self, data):
