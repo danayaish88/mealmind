@@ -9,3 +9,5 @@ cryptography              # also imported directly by the auth tests
 python-dotenv
 yt-dlp
 ffmpeg
+google-genai
+groq
