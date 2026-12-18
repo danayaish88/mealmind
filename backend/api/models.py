@@ -17,6 +17,10 @@ class Recipe(models.Model):
     # Social links carry long tracking queries, so allow more than the default 200.
     url = models.URLField(max_length=500, blank=True)
     caption = models.TextField(blank=True)
+    # Each ingredient is {"name": str, "amount": float | None, "unit": str}.
+    ingredients = models.JSONField(default=list, blank=True)
+    steps = models.JSONField(default=list, blank=True)
+    servings = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
