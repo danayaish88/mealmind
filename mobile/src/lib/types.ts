@@ -25,8 +25,23 @@ export interface SavedRecipe {
   url: string
   /** Caption of the post at `url`. Read in the background after POST, so "" at first (and if it couldn't be read). */
   caption: string
+  /** Parsed from `caption` by Groq after the caption is read, so [] at first (and if it couldn't be parsed). */
+  ingredients: Ingredient[]
+  /** Parsed from `caption`, in order; [] at first */
+  steps: string[]
+  /** How many people it feeds, if the caption says; null otherwise */
+  servings: number | null
   /** ISO 8601 */
   saved_at: string
+}
+
+/** One ingredient parsed from a caption, e.g. { name: "rice", amount: 2, unit: "cups" }. */
+export interface Ingredient {
+  name: string
+  /** null when the caption gives none ("salt to taste") */
+  amount: number | null
+  /** "" when there's no unit ("2 eggs") */
+  unit: string
 }
 
 /** Body of POST /api/me/recipes/. The new recipe is saved for the cook. */

@@ -144,6 +144,11 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Supabase Auth: the project URL, e.g. https://<project-ref>.supabase.co
 SUPABASE_URL = os.getenv('SUPABASE_URL', '').rstrip('/')
 
+# Groq parses a post's caption into ingredients and steps. Leave the key empty
+# to skip parsing. The model must support Structured Outputs (json_schema).
+GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
+GROQ_MODEL = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
+
 REST_FRAMEWORK = {
     # API requests authenticate with a Supabase access token (Bearer header).
     # Session auth is kept so the browsable API works after logging in to /admin.

@@ -1,15 +1,14 @@
+import json
 import time
 import uuid
 from unittest import mock
 
 import jwt
-import yt_dlp
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from .captions import CaptionError, _save_caption, fetch_caption, fetch_captions
 from .models import Recipe, SavedRecipe
 
 SUPABASE_URL = 'https://example-project.supabase.co'
@@ -132,6 +131,9 @@ class RecipesTests(SupabaseTestCase):
                 'difficulty': 'medium',
                 'url': 'https://www.tiktok.com/@cook/video/123',
                 'caption': '',
+                'ingredients': [],
+                'steps': [],
+                'servings': None,
             },
         )
 
@@ -167,7 +169,8 @@ class RecipesTests(SupabaseTestCase):
         body = response.json()
         self.assertEqual(
             {k: v for k, v in body.items() if k not in ('id', 'saved_at')},
-            {'name': 'Shakshuka', 'tag': 'Eggs', 'minutes': 25, 'difficulty': 'easy', 'url': '', 'caption': ''},
+            {'name': 'Shakshuka', 'tag': 'Eggs', 'minutes': 25, 'difficulty': 'easy', 'url': '',
+             'caption': '', 'ingredients': [], 'steps': [], 'servings': None},
         )
         self.assertTrue(
             SavedRecipe.objects.filter(user__username=self.user_id, recipe_id=body['id']).exists()
@@ -222,82 +225,3 @@ class RecipesTests(SupabaseTestCase):
         body = self.get_recipes().json()
         self.assertEqual(len(body), 1)
         self.assertEqual(body[0]['saved_at'], mine.saved_at.isoformat().replace('+00:00', 'Z'))
-
-
-class CaptionTests(SimpleTestCase):
-    """fetch_caption with yt-dlp mocked out, so no network is needed."""
-
-    def mock_ydl(self, info=None, error=None):
-        ydl = mock.MagicMock()
-        ydl.__enter__.return_value = ydl
-        if error:
-            ydl.extract_info.side_effect = error
-        else:
-            ydl.extract_info.return_value = info
-        patcher = mock.patch('api.captions.yt_dlp.YoutubeDL', return_value=ydl)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return ydl
-
-    async def test_returns_description_without_downloading(self):
-        ydl = self.mock_ydl({'description': '  Crispy rice salad  ', 'title': 'Video'})
-        url = 'https://www.tiktok.com/@cook/video/123'
-        self.assertEqual(await fetch_caption(url), 'Crispy rice salad')
-        ydl.extract_info.assert_called_once_with(url, download=False)
-
-    async def test_falls_back_to_title(self):
-        self.mock_ydl({'description': None, 'title': 'Lemon pasta'})
-        caption = await fetch_caption('https://www.instagram.com/reel/abc/')
-        self.assertEqual(caption, 'Lemon pasta')
-
-    async def test_rejects_other_sites(self):
-        ydl = self.mock_ydl({'description': 'x'})
-        for url in [
-            'https://www.youtube.com/watch?v=1',
-            'https://notinstagram.com/reel/abc/',
-            'https://instagram.com.evil.example/reel/abc/',
-            'file:///etc/passwd',
-        ]:
-            with self.subTest(url=url), self.assertRaises(CaptionError):
-                await fetch_caption(url)
-        ydl.extract_info.assert_not_called()
-
-    async def test_download_error_becomes_caption_error(self):
-        self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
-        with self.assertRaisesMessage(CaptionError, 'Private video'):
-            await fetch_caption('https://vm.tiktok.com/ZMabc/')
-
-    async def test_fetch_captions_keeps_failures_in_place(self):
-        self.mock_ydl({'description': 'Tacos'})
-        results = await fetch_captions(
-            ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
-        )
-        self.assertEqual(results[0], 'Tacos')
-        self.assertIsInstance(results[1], CaptionError)
-
-
-class SaveCaptionTests(TestCase):
-    """The background task's body, run on the test's own thread."""
-
-    def setUp(self):
-        self.recipe = Recipe.objects.create(
-            name='Tacos', tag='Beef', minutes=30, difficulty='easy',
-            url='https://www.tiktok.com/@cook/video/123',
-        )
-        # The task closes its thread's connection; here that's the test's own.
-        patcher = mock.patch('api.captions.connection')
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_saves_the_caption(self):
-        with mock.patch('api.captions.fetch_caption', mock.AsyncMock(return_value='Beef tacos')):
-            _save_caption(self.recipe.pk, self.recipe.url)
-        self.recipe.refresh_from_db()
-        self.assertEqual(self.recipe.caption, 'Beef tacos')
-
-    def test_failure_leaves_caption_empty(self):
-        failing = mock.AsyncMock(side_effect=CaptionError('Private video'))
-        with mock.patch('api.captions.fetch_caption', failing), self.assertLogs('api.captions', 'WARNING'):
-            _save_caption(self.recipe.pk, self.recipe.url)
-        self.recipe.refresh_from_db()
-        self.assertEqual(self.recipe.caption, '')

@@ -12,16 +12,9 @@ From synchronous code (a view, a management command), wrap it in
 """
 
 import asyncio
-import logging
-import threading
 from urllib.parse import urlsplit
 
 import yt_dlp
-from django.db import connection
-
-from .models import Recipe
-
-logger = logging.getLogger(__name__)
 
 # Hosts a cook can share a recipe from. Subdomains (www., vm., m.) count too.
 SUPPORTED_HOSTS = ('instagram.com', 'tiktok.com')
@@ -74,34 +67,3 @@ async def fetch_caption(url: str) -> str:
 async def fetch_captions(urls: list[str]) -> list[str | CaptionError]:
     """Read several captions at once. A failed post gives its CaptionError in place."""
     return await asyncio.gather(*(fetch_caption(url) for url in urls), return_exceptions=True)
-
-
-def _save_caption(recipe_id: int, url: str) -> None:
-    """Read the caption of the recipe's post and store it on the recipe.
-
-    Runs on its own thread, so it gets its own event loop and DB connection.
-    A caption that can't be read is logged and the recipe keeps caption ''.
-    """
-    try:
-        caption = asyncio.run(fetch_caption(url))
-        Recipe.objects.filter(pk=recipe_id).update(caption=caption)
-    except CaptionError as error:
-        logger.warning('Could not read the caption of recipe %s (%s): %s', recipe_id, url, error)
-    except Exception:
-        logger.exception('Caption task failed for recipe %s', recipe_id)
-    finally:
-        connection.close()
-
-
-def save_caption_in_background(recipe_id: int, url: str) -> threading.Thread:
-    """Start _save_caption on its own thread and event loop, and return at once.
-
-    Called from the (synchronous) recipe POST, so the cook doesn't wait for
-    Instagram or TikTok. The task lives in this server process: if the process
-    stops first, the caption stays ''.
-    """
-    thread = threading.Thread(
-        target=_save_caption, args=(recipe_id, url), name=f'caption-{recipe_id}', daemon=True
-    )
-    thread.start()
-    return thread

@@ -10,5 +10,9 @@ class RecipeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Recipe
-        fields = ['id', 'name', 'tag', 'minutes', 'difficulty', 'url', 'caption', 'saved_at']
-        read_only_fields = ['caption']
+        fields = [
+            'id', 'name', 'tag', 'minutes', 'difficulty', 'url', 'caption',
+            'ingredients', 'steps', 'servings', 'saved_at',
+        ]
+        # Filled in by the background task from the post's caption.
+        read_only_fields = ['caption', 'ingredients', 'steps', 'servings']
