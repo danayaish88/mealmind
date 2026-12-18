@@ -8,15 +8,19 @@ The caption is sent to a Groq-hosted model with a strict JSON schema
     parsed.steps        # ['Cook the rice.', ...]
     parsed.servings     # 2, or None if the caption doesn't say
 
-Needs GROQ_API_KEY in backend/.env. Without it, ``is_configured()`` is False
-and the background task skips parsing.
+``parse_caption`` returns None, and logs why, if Groq fails or replies with
+bad JSON. Needs GROQ_API_KEY in backend/.env: without it, ``is_configured()``
+is False and ``parse_caption`` returns None without calling Groq.
 """
 
 import json
+import logging
 from dataclasses import dataclass, field
 
 from django.conf import settings
 from groq import Groq, GroqError
+
+logger = logging.getLogger(__name__)
 
 # How long one request to Groq may take, in seconds.
 REQUEST_TIMEOUT = 30
@@ -100,10 +104,24 @@ def _clean(data: object) -> ParsedRecipe:
     return ParsedRecipe(ingredients=ingredients, steps=steps, servings=servings)
 
 
-def parse_caption(caption: str) -> ParsedRecipe:
-    """Blocking: ask Groq for the recipe in ``caption``."""
+def parse_caption(caption: str) -> ParsedRecipe | None:
+    """Blocking: ask Groq for the recipe in ``caption``.
+
+    Returns None without GROQ_API_KEY, or (logging a warning) if Groq fails.
+    """
     if not caption.strip():
         return ParsedRecipe()
+    if not is_configured():
+        return None
+    try:
+        return _ask_groq(caption)
+    except RecipeParseError as error:
+        logger.warning('Could not parse a caption: %s', error)
+        return None
+
+
+def _ask_groq(caption: str) -> ParsedRecipe:
+    """Blocking: send ``caption`` to Groq. Failures raise RecipeParseError."""
     try:
         completion = _client().chat.completions.create(
             model=settings.GROQ_MODEL,

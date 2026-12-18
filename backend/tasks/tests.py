@@ -7,8 +7,8 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.models import Recipe
 
-from .captions import CaptionError, fetch_caption, fetch_captions
-from .recipe_parser import ParsedRecipe, RecipeParseError, parse_caption
+from .captions import fetch_caption, fetch_captions
+from .recipe_parser import ParsedRecipe, parse_caption
 from .save_caption import _save_caption
 
 
@@ -46,22 +46,23 @@ class CaptionTests(SimpleTestCase):
             'https://instagram.com.evil.example/reel/abc/',
             'file:///etc/passwd',
         ]:
-            with self.subTest(url=url), self.assertRaises(CaptionError):
-                await fetch_caption(url)
+            with self.subTest(url=url), self.assertLogs('tasks.captions', 'WARNING'):
+                self.assertEqual(await fetch_caption(url), '')
         ydl.extract_info.assert_not_called()
 
-    async def test_download_error_becomes_caption_error(self):
+    async def test_download_error_is_logged(self):
         self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
-        with self.assertRaisesMessage(CaptionError, 'Private video'):
-            await fetch_caption('https://vm.tiktok.com/ZMabc/')
+        with self.assertLogs('tasks.captions', 'WARNING') as logs:
+            self.assertEqual(await fetch_caption('https://vm.tiktok.com/ZMabc/'), '')
+        self.assertIn('Private video', logs.output[0])
 
     async def test_fetch_captions_keeps_failures_in_place(self):
         self.mock_ydl({'description': 'Tacos'})
-        results = await fetch_captions(
-            ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
-        )
-        self.assertEqual(results[0], 'Tacos')
-        self.assertIsInstance(results[1], CaptionError)
+        with self.assertLogs('tasks.captions', 'WARNING'):
+            results = await fetch_captions(
+                ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
+            )
+        self.assertEqual(results, ['Tacos', ''])
 
 
 @override_settings(GROQ_API_KEY='')
@@ -85,9 +86,11 @@ class SaveCaptionTests(TestCase):
         self.assertEqual(self.recipe.caption, 'Beef tacos')
 
     def test_failure_leaves_caption_empty(self):
-        failing = mock.AsyncMock(side_effect=CaptionError('Private video'))
-        with mock.patch('tasks.save_caption.fetch_caption', failing), self.assertLogs('tasks.save_caption', 'WARNING'):
+        failing = mock.AsyncMock(return_value='')
+        with mock.patch('tasks.save_caption.fetch_caption', failing), \
+                mock.patch('tasks.save_caption.recipe_parser.parse_caption') as parse:
             _save_caption(self.recipe.pk, self.recipe.url)
+        parse.assert_not_called()
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, '')
 
@@ -108,18 +111,9 @@ class SaveCaptionTests(TestCase):
         self.assertEqual(self.recipe.steps, ['Brown the beef.'])
         self.assertEqual(self.recipe.servings, 4)
 
-    def test_skips_parsing_without_groq_key(self):
-        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption') as parse:
-            _save_caption(self.recipe.pk, self.recipe.url)
-        parse.assert_not_called()
-
-    @override_settings(GROQ_API_KEY='test-key')
     def test_parse_failure_keeps_the_caption(self):
-        failing = mock.Mock(side_effect=RecipeParseError('rate limited'))
         with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption', failing), \
-                self.assertLogs('tasks.save_caption', 'WARNING'):
+                mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=None):
             _save_caption(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
@@ -181,12 +175,19 @@ class ParseCaptionTests(SimpleTestCase):
         self.assertEqual(parse_caption('  '), ParsedRecipe())
         create.assert_not_called()
 
-    def test_groq_error_becomes_parse_error(self):
-        self.mock_groq(error=groq.APIConnectionError(request=mock.Mock()))
-        with self.assertRaises(RecipeParseError):
-            parse_caption('Tacos')
+    @override_settings(GROQ_API_KEY='')
+    def test_skips_groq_without_a_key(self):
+        create = self.mock_groq('{}')
+        self.assertIsNone(parse_caption('Tacos'))
+        create.assert_not_called()
 
-    def test_invalid_json_becomes_parse_error(self):
+    def test_groq_error_is_logged(self):
+        self.mock_groq(error=groq.APIConnectionError(request=mock.Mock()))
+        with self.assertLogs('tasks.recipe_parser', 'WARNING'):
+            self.assertIsNone(parse_caption('Tacos'))
+
+    def test_invalid_json_is_logged(self):
         self.mock_groq('not json')
-        with self.assertRaisesMessage(RecipeParseError, 'invalid JSON'):
-            parse_caption('Tacos')
+        with self.assertLogs('tasks.recipe_parser', 'WARNING') as logs:
+            self.assertIsNone(parse_caption('Tacos'))
+        self.assertIn('invalid JSON', logs.output[0])

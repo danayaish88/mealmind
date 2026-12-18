@@ -4,7 +4,7 @@ yt-dlp is blocking (it does its own HTTP requests), so the work runs in a
 worker thread with ``asyncio.to_thread`` and the event loop stays free. Only
 the post's metadata is fetched: nothing is downloaded, so ffmpeg isn't needed.
 
-    caption = await fetch_caption('https://www.tiktok.com/@cook/video/123')
+    caption = await fetch_caption('https://www.tiktok.com/@cook/video/123')  # '' on failure
     captions = await fetch_captions([reel_url, tiktok_url])
 
 From synchronous code (a view, a management command), wrap it in
@@ -12,9 +12,12 @@ From synchronous code (a view, a management command), wrap it in
 """
 
 import asyncio
+import logging
 from urllib.parse import urlsplit
 
 import yt_dlp
+
+logger = logging.getLogger(__name__)
 
 # Hosts a cook can share a recipe from. Subdomains (www., vm., m.) count too.
 SUPPORTED_HOSTS = ('instagram.com', 'tiktok.com')
@@ -58,12 +61,20 @@ def _read_caption(url: str) -> str:
 
 
 async def fetch_caption(url: str) -> str:
-    """Return the caption of an Instagram reel or a TikTok ('' if it has none)."""
-    if not is_supported_url(url):
-        raise CaptionError(f'Not an Instagram or TikTok link: {url}')
-    return await asyncio.to_thread(_read_caption, url)
+    """Return the caption of an Instagram reel or a TikTok.
+
+    Returns '' if the post has no caption or it can't be read (unsupported
+    link, private post, network error…); a failure is logged as a warning.
+    """
+    try:
+        if not is_supported_url(url):
+            raise CaptionError(f'Not an Instagram or TikTok link: {url}')
+        return await asyncio.to_thread(_read_caption, url)
+    except CaptionError as error:
+        logger.warning('Could not read the caption of %s: %s', url, error)
+        return ''
 
 
-async def fetch_captions(urls: list[str]) -> list[str | CaptionError]:
-    """Read several captions at once. A failed post gives its CaptionError in place."""
-    return await asyncio.gather(*(fetch_caption(url) for url in urls), return_exceptions=True)
+async def fetch_captions(urls: list[str]) -> list[str]:
+    """Read several captions at once. A failed post gives '' in its place."""
+    return await asyncio.gather(*(fetch_caption(url) for url in urls))
