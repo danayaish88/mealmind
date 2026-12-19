@@ -14,7 +14,7 @@ from django.db import connection
 from api.models import Recipe
 
 from . import recipe_parser
-from .captions import fetch_caption
+from .fetch_caption import fetch_caption
 
 logger = logging.getLogger(__name__)
 

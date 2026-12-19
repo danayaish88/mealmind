@@ -7,7 +7,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.models import Recipe
 
-from .captions import fetch_caption, fetch_captions
+from .fetch_caption import fetch_caption, fetch_captions
 from .recipe_parser import ParsedRecipe, parse_caption
 from .save_caption import _save_caption
 
@@ -22,7 +22,7 @@ class CaptionTests(SimpleTestCase):
             ydl.extract_info.side_effect = error
         else:
             ydl.extract_info.return_value = info
-        patcher = mock.patch('tasks.captions.yt_dlp.YoutubeDL', return_value=ydl)
+        patcher = mock.patch('tasks.fetch_caption.yt_dlp.YoutubeDL', return_value=ydl)
         patcher.start()
         self.addCleanup(patcher.stop)
         return ydl
@@ -46,19 +46,19 @@ class CaptionTests(SimpleTestCase):
             'https://instagram.com.evil.example/reel/abc/',
             'file:///etc/passwd',
         ]:
-            with self.subTest(url=url), self.assertLogs('tasks.captions', 'WARNING'):
+            with self.subTest(url=url), self.assertLogs('tasks.fetch_caption', 'WARNING'):
                 self.assertEqual(await fetch_caption(url), '')
         ydl.extract_info.assert_not_called()
 
     async def test_download_error_is_logged(self):
         self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
-        with self.assertLogs('tasks.captions', 'WARNING') as logs:
+        with self.assertLogs('tasks.fetch_caption', 'WARNING') as logs:
             self.assertEqual(await fetch_caption('https://vm.tiktok.com/ZMabc/'), '')
         self.assertIn('Private video', logs.output[0])
 
     async def test_fetch_captions_keeps_failures_in_place(self):
         self.mock_ydl({'description': 'Tacos'})
-        with self.assertLogs('tasks.captions', 'WARNING'):
+        with self.assertLogs('tasks.fetch_caption', 'WARNING'):
             results = await fetch_captions(
                 ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
             )
