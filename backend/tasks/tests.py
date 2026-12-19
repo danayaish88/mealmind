@@ -112,6 +112,20 @@ class SaveCaptionTests(TestCase):
         self.assertEqual(self.recipe.steps, ['Brown the beef.'])
         self.assertEqual(self.recipe.servings, 4)
 
+    @override_settings(GROQ_API_KEY='test-key')
+    def test_fills_in_only_what_the_cook_left_out(self):
+        self.recipe.name, self.recipe.tag, self.recipe.minutes, self.recipe.difficulty = 'My tacos', '', None, ''
+        self.recipe.save()
+        parsed = ParsedRecipe(name='Beef tacos', tag='Beef', minutes=25, difficulty='medium')
+        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
+                mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=parsed):
+            _save_caption(self.recipe.pk, self.recipe.url)
+        self.recipe.refresh_from_db()
+        self.assertEqual(
+            (self.recipe.name, self.recipe.tag, self.recipe.minutes, self.recipe.difficulty),
+            ('My tacos', 'Beef', 25, 'medium'),
+        )
+
     def test_parse_failure_keeps_the_caption(self):
         with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
                 mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=None):
@@ -139,11 +153,19 @@ class ParseCaptionTests(SimpleTestCase):
 
     def test_asks_for_the_recipe_schema(self):
         create = self.mock_groq(json.dumps({
+            'name': ' Crispy rice salad ',
+            'tag': 'Rice',
+            'minutes': 25,
+            'difficulty': 'easy',
             'ingredients': [{'name': ' rice ', 'amount': 2, 'unit': 'cups'}],
             'steps': ['Cook the rice.'],
             'servings': 2,
         }))
         parsed = parse_caption('Crispy rice salad: 2 cups rice...')
+        self.assertEqual(
+            (parsed.name, parsed.tag, parsed.minutes, parsed.difficulty),
+            ('Crispy rice salad', 'Rice', 25, 'easy'),
+        )
         self.assertEqual(parsed.ingredients, [{'name': 'rice', 'amount': 2, 'unit': 'cups'}])
         self.assertEqual(parsed.steps, ['Cook the rice.'])
         self.assertEqual(parsed.servings, 2)
@@ -162,6 +184,9 @@ class ParseCaptionTests(SimpleTestCase):
             ],
             'steps': ['Whisk.', '  '],
             'servings': 0,
+            'minutes': -10,
+            'difficulty': 'impossible',
+            'name': 'x' * 200,
         }))
         parsed = parse_caption('Eggs')
         self.assertEqual(parsed.ingredients, [
@@ -170,6 +195,10 @@ class ParseCaptionTests(SimpleTestCase):
         ])
         self.assertEqual(parsed.steps, ['Whisk.'])
         self.assertIsNone(parsed.servings)
+        self.assertIsNone(parsed.minutes)
+        self.assertEqual(parsed.difficulty, '')
+        self.assertEqual(parsed.tag, '')
+        self.assertEqual(len(parsed.name), 120)
 
     def test_empty_caption_skips_groq(self):
         create = self.mock_groq('{}')

@@ -207,12 +207,30 @@ class RecipesTests(SupabaseTestCase):
     def test_create_recipe_rejects_invalid_data(self):
         response = self.client.post(
             '/api/me/recipes/',
-            {'name': '', 'tag': 'Eggs', 'minutes': -5, 'difficulty': 'impossible'},
+            {'name': 'Eggs', 'tag': 'Eggs', 'minutes': -5, 'difficulty': 'impossible', 'url': 'not a link'},
             format='json',
             **self.auth(),
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(set(response.json()), {'name', 'minutes', 'difficulty'})
+        self.assertEqual(set(response.json()), {'minutes', 'difficulty', 'url'})
+
+    def test_create_recipe_from_just_a_link(self):
+        url = 'https://www.instagram.com/reel/abc/'
+        with mock.patch('api.views.save_caption_in_background') as start:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post('/api/me/recipes/', {'url': url}, format='json', **self.auth())
+        self.assertEqual(response.status_code, 201)
+        body = response.json()
+        self.assertEqual(
+            {k: body[k] for k in ('name', 'tag', 'minutes', 'difficulty', 'url')},
+            {'name': '', 'tag': '', 'minutes': None, 'difficulty': '', 'url': url},
+        )
+        start.assert_called_once_with(body['id'], url)
+
+    def test_create_recipe_needs_a_name_or_a_link(self):
+        response = self.client.post('/api/me/recipes/', {'name': '  ', 'tag': 'Eggs'}, format='json', **self.auth())
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'name'})
         self.assertFalse(Recipe.objects.exists())
 
     def test_saved_at_is_the_cooks_own_save(self):

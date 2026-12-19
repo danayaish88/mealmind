@@ -4,7 +4,7 @@ import { ArrowIcon } from './ArrowIcon'
 
 interface RecipeRowProps {
   name: string
-  /** e.g. "Chicken" */
+  /** e.g. "Chicken"; "" hides it */
   tag: string
   /** e.g. "35 min · Easy" */
   meta: string
@@ -20,7 +20,7 @@ export function RecipeRow({ name, tag, meta, onPress }: RecipeRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${tag}, ${meta.replace(' · ', ', ')}`}
+      accessibilityLabel={[name, tag, meta.replace(' · ', ', ')].filter(Boolean).join(', ')}
       accessibilityHint="Opens the recipe"
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -28,7 +28,7 @@ export function RecipeRow({ name, tag, meta, onPress }: RecipeRowProps) {
       <View style={styles.text}>
         <Text style={styles.name}>{name}</Text>
         <View style={styles.details}>
-          <Text style={styles.tag}>{tag}</Text>
+          {tag ? <Text style={styles.tag}>{tag}</Text> : null}
           <Text style={type.meta}>{meta}</Text>
         </View>
       </View>

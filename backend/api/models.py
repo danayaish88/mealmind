@@ -8,11 +8,13 @@ class Recipe(models.Model):
         MEDIUM = 'medium', 'Medium'
         HARD = 'hard', 'Hard'
 
-    name = models.CharField(max_length=120)
+    # A recipe saved from just a link starts with no name, tag, time or
+    # difficulty; the caption task fills in whichever ones are still empty.
+    name = models.CharField(max_length=120, blank=True)
     # A short label the app filters by, e.g. "Chicken" or "Minced meat".
-    tag = models.CharField(max_length=40)
-    minutes = models.PositiveIntegerField(help_text='Total time to make it.')
-    difficulty = models.CharField(max_length=10, choices=Difficulty.choices)
+    tag = models.CharField(max_length=40, blank=True)
+    minutes = models.PositiveIntegerField(null=True, blank=True, help_text='Total time to make it.')
+    difficulty = models.CharField(max_length=10, choices=Difficulty.choices, blank=True)
     # Where the recipe came from, e.g. the TikTok or Instagram post a cook shared.
     # Social links carry long tracking queries, so allow more than the default 200.
     url = models.URLField(max_length=500, blank=True)

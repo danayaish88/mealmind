@@ -1,4 +1,4 @@
-"""Read a recipe's caption and parse it into ingredients and steps, in the background.
+"""Read a recipe's caption and parse it into a recipe, in the background.
 
 The task runs on a daemon thread inside the server process, so the cook
 doesn't wait for Instagram, TikTok or Groq. If the process stops first, the
@@ -47,11 +47,20 @@ def _save_caption(recipe_id: int, url: str) -> None:
         parsed = recipe_parser.parse_caption(caption)
         if parsed:
             logger.info('Parsed caption ', extra={'recipe_id': recipe_id, 'url': url})
-            Recipe.objects.filter(pk=recipe_id).update(
-                ingredients=parsed.ingredients,
-                steps=parsed.steps,
-                servings=parsed.servings,
-            )
+            fields = {
+                'ingredients': parsed.ingredients,
+                'steps': parsed.steps,
+                'servings': parsed.servings,
+            }
+            # Fill in only what the cook left out; never overwrite their own.
+            recipe = Recipe.objects.filter(pk=recipe_id).values('name', 'tag', 'minutes', 'difficulty').first()
+            if recipe is None:
+                return
+            for key in ('name', 'tag', 'minutes', 'difficulty'):
+                value = getattr(parsed, key)
+                if not recipe[key] and value:
+                    fields[key] = value
+            Recipe.objects.filter(pk=recipe_id).update(**fields)
     except Exception:
         logger.exception('Caption task failed.', extra={'recipe_id': recipe_id})
     finally:

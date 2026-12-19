@@ -15,17 +15,19 @@ export interface MeResponse {
 export interface SavedRecipe {
   /** Recipe id */
   id: number
+  /** "" while a recipe saved from a link is still being read (and if it couldn't be) */
   name: string
-  /** Filter label, e.g. "Chicken" */
+  /** Filter label, e.g. "Chicken"; "" until read from the caption */
   tag: string
-  /** Total time in minutes */
-  minutes: number
-  difficulty: 'easy' | 'medium' | 'hard'
+  /** Total time in minutes; null until read from the caption */
+  minutes: number | null
+  /** "" until read from the caption */
+  difficulty: Difficulty | ''
   /** Where the recipe came from, e.g. a TikTok or Instagram post; "" if unknown */
   url: string
   /** Caption of the post at `url`. Read in the background after POST, so "" at first (and if it couldn't be read). */
   caption: string
-  /** Parsed from `caption` by Groq after the caption is read, so [] at first (and if it couldn't be parsed). */
+  /** Parsed from `caption` by Groq after the caption is read, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
   ingredients: Ingredient[]
   /** Parsed from `caption`, in order; [] at first */
   steps: string[]
@@ -44,11 +46,16 @@ export interface Ingredient {
   unit: string
 }
 
-/** Body of POST /api/me/recipes/. The new recipe is saved for the cook. */
+export type Difficulty = 'easy' | 'medium' | 'hard'
+
+/**
+ * Body of POST /api/me/recipes/. The new recipe is saved for the cook.
+ * Give a `url`, a `name`, or both: with just a link, the rest is read from the post's caption.
+ */
 export interface NewRecipe {
-  name: string
-  tag: string
-  minutes: number
-  difficulty: SavedRecipe['difficulty']
+  name?: string
+  tag?: string
+  minutes?: number
+  difficulty?: Difficulty
   url?: string
 }

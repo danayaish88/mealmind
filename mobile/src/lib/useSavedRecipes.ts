@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useRef, useState } from 'react'
 import { apiFetch } from './api'
-import type { SavedRecipe } from './types'
+import type { NewRecipe, SavedRecipe } from './types'
 
 type State =
   | { status: 'loading' }
@@ -49,10 +49,43 @@ export function useSavedRecipes() {
   return { ...state, refreshing, reload }
 }
 
-// "40 min · Easy", "2 h · Medium", "1 h 30 min · Hard"
-export function recipeMeta({ minutes, difficulty }: Pick<SavedRecipe, 'minutes' | 'difficulty'>): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  const time = h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`
-  return `${time} · ${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)}`
+// A recipe saved from a link has no name until its caption is read.
+export function recipeName({ name }: Pick<SavedRecipe, 'name'>): string {
+  return name || 'New recipe'
+}
+
+// "40 min · Easy", "2 h · Medium", "1 h 30 min · Hard". Leaves out what isn't
+// known yet; with neither, says where the recipe came from ("From TikTok").
+export function recipeMeta({ minutes, difficulty, url }: Pick<SavedRecipe, 'minutes' | 'difficulty' | 'url'>): string {
+  const parts: string[] = []
+  if (minutes) {
+    const h = Math.floor(minutes / 60)
+    const m = minutes % 60
+    parts.push(h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${m} min`)
+  }
+  if (difficulty) parts.push(`${difficulty.charAt(0).toUpperCase()}${difficulty.slice(1)}`)
+  if (parts.length > 0) return parts.join(' · ')
+  return `From ${sourceName(url)}`
+}
+
+function sourceName(url: string): string {
+  const host = url.match(/^[a-z]+:\/\/([^/?#:]+)/i)?.[1]?.toLowerCase().replace(/^www\./, '') ?? ''
+  if (/(^|\.)tiktok\.com$/.test(host)) return 'TikTok'
+  if (/(^|\.)instagram\.com$/.test(host)) return 'Instagram'
+  return host || 'a link'
+}
+
+// Save the recipe at `url` for the cook. Its name and the rest are read from
+// the post in the background. Throws if the save fails.
+export async function saveRecipeFromLink(url: string): Promise<SavedRecipe> {
+  const body: NewRecipe = { url }
+  const response = await apiFetch('/api/me/recipes/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const data: unknown = await response.json().catch(() => null)
+  if (__DEV__) console.log('[add recipe]', response.status, data)
+  if (!response.ok) throw new Error(`Saving the recipe failed with ${response.status}`)
+  return data as SavedRecipe
 }
