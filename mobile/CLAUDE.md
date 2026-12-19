@@ -34,6 +34,7 @@ Use these tokens only (from `mobile/src/theme.ts`). Never hard-code another colo
 | `colors.butter` | #FFF3B0 | Text, icons and doodles on navy or red. Small highlights only. Never a large background. |
 | `colors.cream` | #FFFBE8 | Soft surfaces: Welcome screen, cards, category circles, recipe panel, active tab. |
 | `colors.white` | #FFFFFF | Default page background, input fields. |
+| `colors.scrim` | #000000 | App-only, not in the design system: the dim behind a dialog, at 40% opacity. Never for text, shapes or a solid background. |
 
 Rules:
 - On light grounds, text is always navy. On red or navy, it's butter or cream.

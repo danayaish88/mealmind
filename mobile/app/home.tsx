@@ -10,6 +10,7 @@ import {
   type ScrollViewInstance,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { AddRecipeDialog } from '@/components/AddRecipeDialog'
 import { BottomBar, useBottomBarSpace, type Tab } from '@/components/BottomBar'
 import { CategoryCircle } from '@/components/CategoryCircle'
 import { Doodle, doodleAspect } from '@/components/Doodle'
@@ -17,7 +18,7 @@ import type { DoodleName } from '@/components/doodles'
 import { FilterChip } from '@/components/FilterChip'
 import { RecipeRow } from '@/components/RecipeRow'
 import { SearchField } from '@/components/SearchField'
-import { recipeMeta, useSavedRecipes } from '@/lib/useSavedRecipes'
+import { recipeMeta, recipeName, saveRecipeFromLink, useSavedRecipes } from '@/lib/useSavedRecipes'
 import { useSession } from '@/lib/useSession'
 import { colors, fonts, space, type } from '@/theme'
 
@@ -48,6 +49,7 @@ export default function Home() {
   const scrollRef = useRef<ScrollViewInstance>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(ALL)
+  const [adding, setAdding] = useState(false)
   const saved = useSavedRecipes()
 
   // Still reading the saved session.
@@ -64,7 +66,8 @@ export default function Home() {
 
   const recipes = saved.status === 'ready' ? saved.recipes : []
   // One chip per tag the cook has saved, so no filter comes up empty.
-  const tags = [...new Set(recipes.map((r) => r.tag))].sort((a, b) => a.localeCompare(b))
+  // A recipe still being read has no tag yet, so it only shows under All.
+  const tags = [...new Set(recipes.map((r) => r.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const filters = [ALL, ...tags]
   // If the chosen tag's last recipe was unsaved, fall back to All.
   const active = tags.includes(filter) ? filter : ALL
@@ -76,6 +79,15 @@ export default function Home() {
   function selectTab(tab: Tab) {
     if (tab === 'home') scrollRef.current?.scrollTo({ y: 0, animated: true })
     // TODO: Saved, Shopping list and Profile once those screens exist.
+  }
+
+  async function addRecipe(url: string) {
+    await saveRecipeFromLink(url)
+    // Show the new recipe at the top of the list; it says "New recipe" until
+    // its caption has been read.
+    setFilter(ALL)
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
+    saved.reload()
   }
 
   return (
@@ -194,14 +206,14 @@ export default function Home() {
           <View style={styles.list}>
             {shown.map((r) => (
               // TODO: open the recipe once the Recipe screen exists.
-              <RecipeRow key={r.id} name={r.name} tag={r.tag} meta={recipeMeta(r)} />
+              <RecipeRow key={r.id} name={recipeName(r)} tag={r.tag} meta={recipeMeta(r)} />
             ))}
           </View>
         )}
       </ScrollView>
 
-      {/* TODO: pass onAdd once the add-recipe flow exists. */}
-      <BottomBar active="home" onSelect={selectTab} />
+      <BottomBar active="home" onSelect={selectTab} onAdd={() => setAdding(true)} />
+      <AddRecipeDialog visible={adding} onClose={() => setAdding(false)} onSubmit={addRecipe} />
     </View>
   )
 }

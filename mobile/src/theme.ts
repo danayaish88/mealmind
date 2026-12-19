@@ -9,6 +9,8 @@ export const colors = {
   butter: '#FFF3B0',
   cream: '#FFFBE8',
   white: '#FFFFFF',
+  // Not in the design system: the dim behind a dialog, always at partial opacity.
+  scrim: '#000000',
 } as const
 
 // Each weight is its own font family in React Native (loaded in app/_layout.tsx),
