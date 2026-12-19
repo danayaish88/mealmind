@@ -5,6 +5,7 @@ import groq
 import yt_dlp
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from ai_providers import GroqProvider, get_provider
 from api.models import Recipe
 
 from .fetch_caption import fetch_caption, fetch_captions
@@ -120,7 +121,7 @@ class SaveCaptionTests(TestCase):
         self.assertEqual(self.recipe.ingredients, [])
 
 
-@override_settings(GROQ_API_KEY='test-key', GROQ_MODEL='test-model')
+@override_settings(AI_PROVIDER='groq', GROQ_API_KEY='test-key', GROQ_MODEL='test-model')
 class ParseCaptionTests(SimpleTestCase):
     """parse_caption with the Groq client mocked out, so no network is needed."""
 
@@ -131,7 +132,7 @@ class ParseCaptionTests(SimpleTestCase):
             create.side_effect = error
         else:
             create.return_value.choices = [mock.Mock(message=mock.Mock(content=content))]
-        patcher = mock.patch('tasks.recipe_parser.Groq', return_value=client)
+        patcher = mock.patch('ai_providers.groq_provider.Groq', return_value=client)
         patcher.start()
         self.addCleanup(patcher.stop)
         return create
@@ -191,3 +192,13 @@ class ParseCaptionTests(SimpleTestCase):
         with self.assertLogs('tasks.recipe_parser', 'WARNING') as logs:
             self.assertIsNone(parse_caption('Tacos'))
         self.assertIn('invalid JSON', logs.output[0])
+
+
+class GetProviderTests(SimpleTestCase):
+    @override_settings(AI_PROVIDER='Groq')
+    def test_returns_the_configured_provider(self):
+        self.assertIsInstance(get_provider(), GroqProvider)
+
+    def test_unknown_provider_raises(self):
+        with self.assertRaisesMessage(ValueError, 'Unknown AI provider'):
+            get_provider('nope')

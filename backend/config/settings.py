@@ -144,8 +144,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Supabase Auth: the project URL, e.g. https://<project-ref>.supabase.co
 SUPABASE_URL = os.getenv('SUPABASE_URL', '').rstrip('/')
 
-# Groq parses a post's caption into ingredients and steps. Leave the key empty
-# to skip parsing. The model must support Structured Outputs (json_schema).
+# The AI provider that parses a post's caption into ingredients and steps
+# (a name from ai_providers.PROVIDERS).
+AI_PROVIDER = os.getenv('AI_PROVIDER', 'groq')
+
+# Groq. Leave the key empty to skip parsing. The model must support Structured
+# Outputs (json_schema).
 GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
 GROQ_MODEL = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
 

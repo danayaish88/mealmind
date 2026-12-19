@@ -1,29 +1,25 @@
-"""Turn a post's caption into a structured recipe with Groq.
+"""Turn a post's caption into a structured recipe with an AI provider.
 
-The caption is sent to a Groq-hosted model with a strict JSON schema
-(Structured Outputs), so the reply always has the same shape:
+The caption is sent to the provider named by AI_PROVIDER (see ``ai_providers``)
+with a strict JSON schema (Structured Outputs), so the reply always has the same shape:
 
     parsed = parse_caption('Crispy rice salad. 2 cups rice, 1 tbsp soy sauce...')
     parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'unit': 'cups'}, ...]
     parsed.steps        # ['Cook the rice.', ...]
     parsed.servings     # 2, or None if the caption doesn't say
 
-``parse_caption`` returns None, and logs why, if Groq fails or replies with
-bad JSON. Needs GROQ_API_KEY in backend/.env: without it, ``is_configured()``
-is False and ``parse_caption`` returns None without calling Groq.
+``parse_caption`` returns None, and logs why, if the provider fails or replies
+with bad JSON. If the provider isn't configured (for Groq, GROQ_API_KEY isn't
+set), the provider's ``is_configured()`` is False and ``parse_caption`` returns
+None without calling it.
 """
 
-import json
 import logging
 from dataclasses import dataclass, field
 
-from django.conf import settings
-from groq import Groq, GroqError
+from ai_providers import ProviderError, get_provider
 
 logger = logging.getLogger(__name__)
-
-# How long one request to Groq may take, in seconds.
-REQUEST_TIMEOUT = 30
 
 SYSTEM_PROMPT = """\
 You read the caption of a cooking video from Instagram or TikTok and pull out \
@@ -66,7 +62,7 @@ RECIPE_SCHEMA = {
 
 
 class RecipeParseError(Exception):
-    """The caption couldn't be parsed: Groq failed or replied with bad JSON."""
+    """The provider's reply doesn't have the recipe's shape."""
 
 
 @dataclass
@@ -76,18 +72,10 @@ class ParsedRecipe:
     servings: int | None = None
 
 
-def is_configured() -> bool:
-    return bool(settings.GROQ_API_KEY)
-
-
-def _client() -> Groq:
-    return Groq(api_key=settings.GROQ_API_KEY, timeout=REQUEST_TIMEOUT, max_retries=2)
-
-
 def _clean(data: object) -> ParsedRecipe:
     """Check the reply's shape and drop anything empty, so the DB only gets tidy data."""
     if not isinstance(data, dict):
-        raise RecipeParseError('Groq did not reply with a JSON object')
+        raise RecipeParseError('the reply is not a JSON object')
     ingredients = []
     for item in data.get('ingredients') or []:
         name = str(item.get('name') or '').strip() if isinstance(item, dict) else ''
@@ -105,40 +93,17 @@ def _clean(data: object) -> ParsedRecipe:
 
 
 def parse_caption(caption: str) -> ParsedRecipe | None:
-    """Blocking: ask Groq for the recipe in ``caption``.
+    """Blocking: ask the AI provider (settings.AI_PROVIDER) for the recipe in ``caption``.
 
-    Returns None without GROQ_API_KEY, or (logging a warning) if Groq fails.
+    Returns None if the provider isn't configured, or (logging a warning) if it fails.
     """
     if not caption.strip():
         return ParsedRecipe()
-    if not is_configured():
+    provider = get_provider()
+    if not provider.is_configured():
         return None
     try:
-        return _ask_groq(caption)
-    except RecipeParseError as error:
-        logger.warning('Could not parse a caption: %s', error)
+        return _clean(provider.complete_json(SYSTEM_PROMPT, caption, RECIPE_SCHEMA, 'recipe'))
+    except (ProviderError, RecipeParseError) as error:
+        logger.warning('Could not parse a caption with %s: %s', provider.name, error)
         return None
-
-
-def _ask_groq(caption: str) -> ParsedRecipe:
-    """Blocking: send ``caption`` to Groq. Failures raise RecipeParseError."""
-    try:
-        completion = _client().chat.completions.create(
-            model=settings.GROQ_MODEL,
-            messages=[
-                {'role': 'system', 'content': SYSTEM_PROMPT},
-                {'role': 'user', 'content': caption},
-            ],
-            response_format={
-                'type': 'json_schema',
-                'json_schema': {'name': 'recipe', 'schema': RECIPE_SCHEMA, 'strict': True},
-            },
-            temperature=0,
-        )
-    except GroqError as error:
-        raise RecipeParseError(str(error)) from error
-    content = completion.choices[0].message.content or ''
-    try:
-        return _clean(json.loads(content))
-    except json.JSONDecodeError as error:
-        raise RecipeParseError(f'Groq replied with invalid JSON: {content[:200]}') from error
