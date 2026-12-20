@@ -8,7 +8,8 @@ with a strict JSON schema (Structured Outputs), so the reply always has the same
     parsed.tag          # 'Rice'
     parsed.minutes      # 25, or None if it can't be told
     parsed.difficulty   # 'easy', 'medium', 'hard', or '' if it can't be told
-    parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'unit': 'cups'}, ...]
+    parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups'}, ...]
+                        # a range ("2-3 tbsp") gives amount 2, amount_max 3
     parsed.steps        # ['Cook the rice.', ...]
     parsed.servings     # 2, or None if the caption doesn't say
 
@@ -42,6 +43,8 @@ techniques. Use "" only if there's no recipe.
 fractions: "1/2" is 0.5) and the unit in `unit` ("g", "cup", "tbsp", "clove"...). \
 Use null for an amount that isn't given ("salt to taste") and "" for no unit \
 ("2 eggs"). Keep the name short and lower case, without the quantity.
+- For a range ("2-3 tbsp", "2 to 3 cloves"), put the low number in `amount` \
+and the high one in `amount_max`. Otherwise `amount_max` is null.
 - List the steps in order, one short instruction each, in the caption's language.
 - `servings` is how many people it feeds, or null if the caption doesn't say.
 - Only use what the caption says. Don't invent ingredients, amounts or steps. \
@@ -64,9 +67,10 @@ RECIPE_SCHEMA = {
                 'properties': {
                     'name': {'type': 'string'},
                     'amount': {'type': ['number', 'null']},
+                    'amount_max': {'type': ['number', 'null']},
                     'unit': {'type': 'string'},
                 },
-                'required': ['name', 'amount', 'unit'],
+                'required': ['name', 'amount', 'amount_max', 'unit'],
                 'additionalProperties': False,
             },
         },
@@ -105,6 +109,12 @@ def _positive_int(value: object) -> int | None:
     return value
 
 
+def _positive_number(value: object) -> float | int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return value
+
+
 def _clean(data: object) -> ParsedRecipe:
     """Check the reply's shape and drop anything empty, so the DB only gets tidy data."""
     if not isinstance(data, dict):
@@ -119,10 +129,17 @@ def _clean(data: object) -> ParsedRecipe:
         item_name = str(item.get('name') or '').strip() if isinstance(item, dict) else ''
         if not item_name:
             continue
-        amount = item.get('amount')
-        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
-            amount = None
-        ingredients.append({'name': item_name, 'amount': amount, 'unit': str(item.get('unit') or '').strip()})
+        amount = _positive_number(item.get('amount'))
+        amount_max = _positive_number(item.get('amount_max'))
+        # A range needs a low end and a high end above it.
+        if amount is None or amount_max is None or amount_max <= amount:
+            amount_max = None
+        ingredients.append({
+            'name': item_name,
+            'amount': amount,
+            'amount_max': amount_max,
+            'unit': str(item.get('unit') or '').strip(),
+        })
     steps = [str(step).strip() for step in data.get('steps') or [] if str(step).strip()]
     return ParsedRecipe(
         name=name,

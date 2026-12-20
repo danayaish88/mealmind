@@ -166,7 +166,7 @@ class ParseCaptionTests(SimpleTestCase):
             (parsed.name, parsed.tag, parsed.minutes, parsed.difficulty),
             ('Crispy rice salad', 'Rice', 25, 'easy'),
         )
-        self.assertEqual(parsed.ingredients, [{'name': 'rice', 'amount': 2, 'unit': 'cups'}])
+        self.assertEqual(parsed.ingredients, [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups'}])
         self.assertEqual(parsed.steps, ['Cook the rice.'])
         self.assertEqual(parsed.servings, 2)
         kwargs = create.call_args.kwargs
@@ -190,8 +190,8 @@ class ParseCaptionTests(SimpleTestCase):
         }))
         parsed = parse_caption('Eggs')
         self.assertEqual(parsed.ingredients, [
-            {'name': 'salt', 'amount': None, 'unit': ''},
-            {'name': 'eggs', 'amount': None, 'unit': ''},
+            {'name': 'salt', 'amount': None, 'amount_max': None, 'unit': ''},
+            {'name': 'eggs', 'amount': None, 'amount_max': None, 'unit': ''},
         ])
         self.assertEqual(parsed.steps, ['Whisk.'])
         self.assertIsNone(parsed.servings)
@@ -199,6 +199,21 @@ class ParseCaptionTests(SimpleTestCase):
         self.assertEqual(parsed.difficulty, '')
         self.assertEqual(parsed.tag, '')
         self.assertEqual(len(parsed.name), 120)
+
+    def test_keeps_a_range_of_amounts(self):
+        self.mock_groq(json.dumps({
+            'ingredients': [
+                {'name': 'olive oil', 'amount': 2, 'amount_max': 3, 'unit': 'tbsp'},
+                {'name': 'garlic', 'amount': 3, 'amount_max': 2, 'unit': 'clove'},
+                {'name': 'chilli', 'amount': None, 'amount_max': 1, 'unit': ''},
+            ],
+        }))
+        parsed = parse_caption('2-3 tbsp olive oil')
+        self.assertEqual(parsed.ingredients, [
+            {'name': 'olive oil', 'amount': 2, 'amount_max': 3, 'unit': 'tbsp'},
+            {'name': 'garlic', 'amount': 3, 'amount_max': None, 'unit': 'clove'},
+            {'name': 'chilli', 'amount': None, 'amount_max': None, 'unit': ''},
+        ])
 
     def test_empty_caption_skips_groq(self):
         create = self.mock_groq('{}')

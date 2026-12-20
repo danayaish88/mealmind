@@ -42,6 +42,8 @@ export interface Ingredient {
   name: string
   /** null when the caption gives none ("salt to taste") */
   amount: number | null
+  /** top of a range ("2-3 tbsp" is amount 2, amount_max 3); null or missing otherwise */
+  amount_max?: number | null
   /** "" when there's no unit ("2 eggs") */
   unit: string
 }

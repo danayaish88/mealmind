@@ -19,7 +19,8 @@ class Recipe(models.Model):
     # Social links carry long tracking queries, so allow more than the default 200.
     url = models.URLField(max_length=500, blank=True)
     caption = models.TextField(blank=True)
-    # Each ingredient is {"name": str, "amount": float | None, "unit": str}.
+    # Each ingredient is {"name": str, "amount": float | None, "amount_max": float | None, "unit": str}.
+    # amount_max is the top of a range ("2-3 tbsp"), else None. Older rows may lack it.
     ingredients = models.JSONField(default=list, blank=True)
     steps = models.JSONField(default=list, blank=True)
     servings = models.PositiveIntegerField(null=True, blank=True)
