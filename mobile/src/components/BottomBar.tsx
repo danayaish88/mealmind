@@ -33,7 +33,8 @@ export function useBottomBarSpace(): number {
 }
 
 interface BottomBarProps {
-  active: Tab
+  /** The tab whose screen is showing; none on screens outside the tabs, such as a recipe. */
+  active?: Tab
   onSelect?: (tab: Tab) => void
   /** Called by the add button in the middle of the bar. */
   onAdd?: () => void

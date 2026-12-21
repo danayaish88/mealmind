@@ -83,10 +83,11 @@ export function HomeIcon(props: IconProps) {
   )
 }
 
-export function HeartIcon(props: IconProps) {
+// Saved tab, and the save button (filled once the recipe is saved).
+export function HeartIcon({ filled = false, ...props }: IconProps & { filled?: boolean }) {
   return (
     <LineIcon {...props} strokeWidth={2}>
-      <Path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+      <Path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" fill={filled ? props.color : 'none'} />
     </LineIcon>
   )
 }
@@ -105,6 +106,25 @@ export function UserIcon(props: IconProps) {
     <LineIcon {...props} strokeWidth={2}>
       <Circle cx={12} cy={8} r={4} />
       <Path d="M4 21a8 8 0 0 1 16 0" />
+    </LineIcon>
+  )
+}
+
+// Time, before a recipe's meta line.
+export function ClockIcon(props: IconProps) {
+  return (
+    <LineIcon size={18} {...props} strokeWidth={2}>
+      <Circle cx={12} cy={12} r={9} />
+      <Path d="M12 7v5l3 2" />
+    </LineIcon>
+  )
+}
+
+// Tick, in checked ingredient boxes and finished steps.
+export function CheckIcon(props: IconProps) {
+  return (
+    <LineIcon size={15} {...props} strokeWidth={3}>
+      <Path d="M5 12.5l4.5 4.5L19 7.5" />
     </LineIcon>
   )
 }

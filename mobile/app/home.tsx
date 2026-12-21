@@ -1,4 +1,4 @@
-import { Redirect } from 'expo-router'
+import { Redirect, router } from 'expo-router'
 import { useRef, useState } from 'react'
 import {
   RefreshControl,
@@ -205,8 +205,13 @@ export default function Home() {
         {shown.length > 0 && (
           <View style={styles.list}>
             {shown.map((r) => (
-              // TODO: open the recipe once the Recipe screen exists.
-              <RecipeRow key={r.id} name={recipeName(r)} tag={r.tag} meta={recipeMeta(r)} />
+              <RecipeRow
+                key={r.id}
+                name={recipeName(r)}
+                tag={r.tag}
+                meta={recipeMeta(r)}
+                onPress={() => router.push({ pathname: '/recipe/[id]', params: { id: String(r.id) } })}
+              />
             ))}
           </View>
         )}
