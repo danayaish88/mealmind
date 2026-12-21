@@ -6,22 +6,21 @@ interface IconButtonProps {
   /** Read out by screen readers in place of a visible label. */
   accessibilityLabel: string
   onPress?: () => void
-  /** Show the button without letting it be pressed. */
-  disabled?: boolean
+  /** For a toggle such as the favourite heart: whether it's on. Leave out for plain buttons. */
+  selected?: boolean
   /** The icon, drawn in colors.butter. */
   children: ReactNode
 }
 
 // Component: Icon button. A 48pt navy circle with a butter icon, for screen
 // controls such as back and save (CLAUDE.md > Components).
-export function IconButton({ accessibilityLabel, onPress, disabled = false, children }: IconButtonProps) {
+export function IconButton({ accessibilityLabel, onPress, selected, children }: IconButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
-      disabled={disabled}
-      accessibilityState={{ disabled }}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
     >
       {children}
