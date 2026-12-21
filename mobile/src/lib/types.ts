@@ -35,6 +35,8 @@ export interface SavedRecipe {
   servings: number | null
   /** ISO 8601 */
   saved_at: string
+  /** One of the cook's favourites (the heart). Set with PUT, cleared with DELETE, on /api/me/recipes/<id>/favorite/; both answer with the recipe. */
+  favorite: boolean
 }
 
 /** One ingredient parsed from a caption, e.g. { name: "rice", amount: 2, unit: "cups" }. */

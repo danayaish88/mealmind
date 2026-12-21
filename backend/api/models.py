@@ -41,6 +41,8 @@ class SavedRecipe(models.Model):
     )
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='saves')
     saved_at = models.DateTimeField(auto_now_add=True)
+    # The cook's own favourites among their saves (the heart on a recipe).
+    favorite = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-saved_at', '-id']

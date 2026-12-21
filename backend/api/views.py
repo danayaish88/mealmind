@@ -1,7 +1,7 @@
 from django.db import connection, transaction
 from django.db.models import F
 from rest_framework import mixins, viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -42,6 +42,9 @@ class RecipeViewSet(
     later). A `url` alone is enough: the name, tag, minutes and difficulty the
     cook leaves out are filled in from the caption. A recipe the cook hasn't
     saved is a 404.
+
+    PUT /api/me/recipes/<id>/favorite/ marks the recipe as one of the cook's
+    favourites and DELETE unmarks it; both answer with the recipe.
     """
 
     serializer_class = RecipeSerializer
@@ -50,7 +53,7 @@ class RecipeViewSet(
         # Filtering before annotating makes saved_at come from this cook's save.
         return (
             Recipe.objects.filter(saves__user=self.request.user)
-            .annotate(saved_at=F('saves__saved_at'))
+            .annotate(saved_at=F('saves__saved_at'), favorite=F('saves__favorite'))
             .order_by('-saved_at', '-saves__id')
         )
 
@@ -64,6 +67,13 @@ class RecipeViewSet(
                     lambda: save_caption_in_background(recipe.pk, recipe.url)
                 )
         recipe.saved_at = save.saved_at
+
+    @action(detail=True, methods=['put', 'delete'])
+    def favorite(self, request, pk=None):
+        recipe = self.get_object()
+        recipe.favorite = request.method == 'PUT'
+        SavedRecipe.objects.filter(user=request.user, recipe=recipe).update(favorite=recipe.favorite)
+        return Response(self.get_serializer(recipe).data)
 
     def get_success_headers(self, data):
         # DRF would put the recipe's `url` (its source post) in Location.

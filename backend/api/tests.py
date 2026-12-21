@@ -103,6 +103,7 @@ class RecipesTests(SupabaseTestCase):
         self.assertEqual(self.client.get('/api/me/recipes/').status_code, 401)
         self.assertEqual(self.client.post('/api/me/recipes/', {}).status_code, 401)
         self.assertEqual(self.client.get('/api/me/recipes/1/').status_code, 401)
+        self.assertEqual(self.client.put('/api/me/recipes/1/favorite/').status_code, 401)
 
     def test_recipes_lists_only_own_saves_newest_first(self):
         cook = get_user_model().objects.create(username=self.user_id)
@@ -134,6 +135,7 @@ class RecipesTests(SupabaseTestCase):
                 'ingredients': [],
                 'steps': [],
                 'servings': None,
+                'favorite': False,
             },
         )
 
@@ -243,3 +245,43 @@ class RecipesTests(SupabaseTestCase):
         body = self.get_recipes().json()
         self.assertEqual(len(body), 1)
         self.assertEqual(body[0]['saved_at'], mine.saved_at.isoformat().replace('+00:00', 'Z'))
+
+    def test_favorite_marks_and_unmarks_the_cooks_save(self):
+        cook = get_user_model().objects.create(username=self.user_id)
+        pizza = Recipe.objects.create(name='Margherita pizza')
+        save = SavedRecipe.objects.create(user=cook, recipe=pizza)
+
+        response = self.client.put(f'/api/me/recipes/{pizza.id}/favorite/', **self.auth())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['id'], pizza.id)
+        self.assertIs(response.json()['favorite'], True)
+        save.refresh_from_db()
+        self.assertTrue(save.favorite)
+        self.assertIs(self.client.get(f'/api/me/recipes/{pizza.id}/', **self.auth()).json()['favorite'], True)
+
+        response = self.client.delete(f'/api/me/recipes/{pizza.id}/favorite/', **self.auth())
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(response.json()['favorite'], False)
+        save.refresh_from_db()
+        self.assertFalse(save.favorite)
+
+    def test_favorite_is_each_cooks_own(self):
+        cook = get_user_model().objects.create(username=self.user_id)
+        other = get_user_model().objects.create(username=str(uuid.uuid4()))
+        pizza = Recipe.objects.create(name='Margherita pizza')
+        SavedRecipe.objects.create(user=cook, recipe=pizza)
+        theirs = SavedRecipe.objects.create(user=other, recipe=pizza, favorite=True)
+
+        self.assertIs(self.get_recipes().json()[0]['favorite'], False)
+        self.client.put(f'/api/me/recipes/{pizza.id}/favorite/', **self.auth())
+        self.client.delete(f'/api/me/recipes/{pizza.id}/favorite/', **self.auth())
+        theirs.refresh_from_db()
+        self.assertTrue(theirs.favorite)
+
+    def test_favorite_needs_the_recipe_saved(self):
+        other = get_user_model().objects.create(username=str(uuid.uuid4()))
+        kofta = Recipe.objects.create(name='Kofta')
+        SavedRecipe.objects.create(user=other, recipe=kofta)
+
+        self.assertEqual(self.client.put(f'/api/me/recipes/{kofta.id}/favorite/', **self.auth()).status_code, 404)
+        self.assertEqual(self.client.put('/api/me/recipes/999999/favorite/', **self.auth()).status_code, 404)
