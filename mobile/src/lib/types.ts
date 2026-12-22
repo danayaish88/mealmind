@@ -25,11 +25,9 @@ export interface SavedRecipe {
   difficulty: Difficulty | ''
   /** Where the recipe came from, e.g. a TikTok or Instagram post; "" if unknown */
   url: string
-  /** Caption of the post at `url`. Read in the background after POST, so "" at first (and if it couldn't be read). */
-  caption: string
-  /** Parsed from `caption` by Groq after the caption is read, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
+  /** Parsed by Groq from the caption of the post at `url`, which is read in the background after POST, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
   ingredients: Ingredient[]
-  /** Parsed from `caption`, in order; [] at first */
+  /** Parsed from the caption, in order; [] at first */
   steps: string[]
   /** How many people it feeds, if the caption says; null otherwise */
   servings: number | null

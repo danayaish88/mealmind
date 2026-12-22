@@ -38,8 +38,8 @@ class RecipeViewSet(
     """The signed-in cook's saved recipes, most recently saved first.
 
     POST creates a recipe and saves it for the cook, then reads its post's
-    caption in the background (`caption` is "" in the response and is filled in
-    later). A `url` alone is enough: the name, tag, minutes and difficulty the
+    caption in the background (ingredients and steps are [] in the response and
+    are filled in later). A `url` alone is enough: the name, tag, minutes and difficulty the
     cook leaves out are filled in from the caption. A recipe the cook hasn't
     saved is a 404.
 

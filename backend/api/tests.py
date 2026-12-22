@@ -131,7 +131,6 @@ class RecipesTests(SupabaseTestCase):
                 'minutes': 120,
                 'difficulty': 'medium',
                 'url': 'https://www.tiktok.com/@cook/video/123',
-                'caption': '',
                 'ingredients': [],
                 'steps': [],
                 'servings': None,
@@ -151,6 +150,45 @@ class RecipesTests(SupabaseTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['name'], 'Margherita pizza')
         self.assertIn('saved_at', response.json())
+
+    def test_recipe_detail_response(self):
+        cook = get_user_model().objects.create(username=self.user_id)
+        other = get_user_model().objects.create(username=str(uuid.uuid4()))
+        stew = Recipe.objects.create(
+            name='Lamb stew', tag='Meat', minutes=120, difficulty='medium',
+            url='https://www.tiktok.com/@cook/video/123',
+            caption='Slow-cooked lamb stew #dinner',
+            ingredients=[
+                {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg'},
+                {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp'},
+            ],
+            steps=['Brown the lamb.', 'Simmer for two hours.'],
+            servings=4,
+        )
+        mine = SavedRecipe.objects.create(user=cook, recipe=stew, favorite=True)
+        SavedRecipe.objects.create(user=other, recipe=stew)
+
+        response = self.client.get(f'/api/me/recipes/{stew.id}/', **self.auth())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                'id': stew.id,
+                'name': 'Lamb stew',
+                'tag': 'Meat',
+                'minutes': 120,
+                'difficulty': 'medium',
+                'url': 'https://www.tiktok.com/@cook/video/123',
+                'ingredients': [
+                    {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg'},
+                    {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp'},
+                ],
+                'steps': ['Brown the lamb.', 'Simmer for two hours.'],
+                'servings': 4,
+                'saved_at': mine.saved_at.isoformat().replace('+00:00', 'Z'),
+                'favorite': True,
+            },
+        )
 
     def test_recipe_detail_hides_other_cooks_recipes(self):
         other = get_user_model().objects.create(username=str(uuid.uuid4()))
@@ -172,7 +210,7 @@ class RecipesTests(SupabaseTestCase):
         self.assertEqual(
             {k: v for k, v in body.items() if k not in ('id', 'saved_at')},
             {'name': 'Shakshuka', 'tag': 'Eggs', 'minutes': 25, 'difficulty': 'easy', 'url': '',
-             'caption': '', 'ingredients': [], 'steps': [], 'servings': None},
+             'ingredients': [], 'steps': [], 'servings': None},
         )
         self.assertTrue(
             SavedRecipe.objects.filter(user__username=self.user_id, recipe_id=body['id']).exists()
@@ -186,12 +224,12 @@ class RecipesTests(SupabaseTestCase):
                 response = self.client.post(
                     '/api/me/recipes/',
                     {'name': 'Tacos', 'tag': 'Beef', 'minutes': 30, 'difficulty': 'easy',
-                     'url': url, 'caption': 'ignored, it is read-only'},
+                     'url': url},
                     format='json',
                     **self.auth(),
                 )
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()['caption'], '')
+        self.assertNotIn('caption', response.json())
         start.assert_called_once_with(response.json()['id'], url)
 
     def test_create_recipe_without_url_reads_no_caption(self):

@@ -13,11 +13,11 @@ class RecipeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Recipe
         fields = [
-            'id', 'name', 'tag', 'minutes', 'difficulty', 'url', 'caption',
+            'id', 'name', 'tag', 'minutes', 'difficulty', 'url',
             'ingredients', 'steps', 'servings', 'saved_at', 'favorite',
         ]
         # Filled in by the background task from the post's caption.
-        read_only_fields = ['caption', 'ingredients', 'steps', 'servings']
+        read_only_fields = ['ingredients', 'steps', 'servings']
 
     def validate(self, attrs):
         # A link is enough: the caption task names the recipe. Without one,
