@@ -159,10 +159,10 @@ class RecipesTests(SupabaseTestCase):
             url='https://www.tiktok.com/@cook/video/123',
             caption='Slow-cooked lamb stew #dinner',
             ingredients=[
-                {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg'},
-                {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp'},
+                {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg', 'part': 'Stew'},
+                {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp', 'part': ''},
             ],
-            steps=['Brown the lamb.', 'Simmer for two hours.'],
+            steps=[{'text': 'Brown the lamb.', 'part': 'Stew'}, {'text': 'Simmer for two hours.', 'part': ''}],
             servings=4,
         )
         mine = SavedRecipe.objects.create(user=cook, recipe=stew, favorite=True)
@@ -180,10 +180,10 @@ class RecipesTests(SupabaseTestCase):
                 'difficulty': 'medium',
                 'url': 'https://www.tiktok.com/@cook/video/123',
                 'ingredients': [
-                    {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg'},
-                    {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp'},
+                    {'name': 'lamb shoulder', 'amount': 1.0, 'amount_max': None, 'unit': 'kg', 'part': 'Stew'},
+                    {'name': 'olive oil', 'amount': 2.0, 'amount_max': 3.0, 'unit': 'tbsp', 'part': ''},
                 ],
-                'steps': ['Brown the lamb.', 'Simmer for two hours.'],
+                'steps': [{'text': 'Brown the lamb.', 'part': 'Stew'}, {'text': 'Simmer for two hours.', 'part': ''}],
                 'servings': 4,
                 'saved_at': mine.saved_at.isoformat().replace('+00:00', 'Z'),
                 'favorite': True,

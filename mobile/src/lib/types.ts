@@ -28,7 +28,7 @@ export interface SavedRecipe {
   /** Parsed by Groq from the caption of the post at `url`, which is read in the background after POST, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
   ingredients: Ingredient[]
   /** Parsed from the caption, in order; [] at first */
-  steps: string[]
+  steps: Step[]
   /** How many people it feeds, if the caption says; null otherwise */
   servings: number | null
   /** ISO 8601 */
@@ -42,10 +42,19 @@ export interface Ingredient {
   name: string
   /** null when the caption gives none ("salt to taste") */
   amount: number | null
-  /** top of a range ("2-3 tbsp" is amount 2, amount_max 3); null or missing otherwise */
-  amount_max?: number | null
+  /** top of a range ("2-3 tbsp" is amount 2, amount_max 3); null otherwise */
+  amount_max: number | null
   /** "" when there's no unit ("2 eggs") */
   unit: string
+  /** The caption's heading for this ingredient's part of the recipe, e.g. "Sauce"; "" when it has none */
+  part: string
+}
+
+/** One step parsed from a caption, e.g. { text: "Whisk the sauce.", part: "Sauce" }. */
+export interface Step {
+  text: string
+  /** The caption's heading for this step's part of the recipe, e.g. "Sauce"; "" when it has none */
+  part: string
 }
 
 export type Difficulty = 'easy' | 'medium' | 'hard'

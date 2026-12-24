@@ -108,3 +108,23 @@ export function ingredientQuantity({ amount, amount_max, unit }: Ingredient): st
       : formatAmount(amount)
   return unit ? `${value} ${unit}` : value
 }
+
+export interface PartGroup<T> {
+  /** The part's heading, e.g. "Sauce"; "" for items with no part */
+  part: string
+  /** The group's items, each with its index in the whole list */
+  items: { item: T; index: number }[]
+}
+
+// Groups runs of ingredients or steps that share a part ("Sauce", "Chicken"),
+// keeping the caption's order. A recipe with no parts is one group with part "".
+export function groupByPart<T extends { part: string }>(items: readonly T[]): PartGroup<T>[] {
+  const groups: PartGroup<T>[] = []
+  items.forEach((item, index) => {
+    const { part } = item
+    const last = groups[groups.length - 1]
+    if (last && last.part === part) last.items.push({ item, index })
+    else groups.push({ part, items: [{ item, index }] })
+  })
+  return groups
+}

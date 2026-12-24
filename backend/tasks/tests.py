@@ -98,8 +98,8 @@ class SaveCaptionTests(TestCase):
     @override_settings(GROQ_API_KEY='test-key')
     def test_parses_the_caption(self):
         parsed = ParsedRecipe(
-            ingredients=[{'name': 'beef mince', 'amount': 500, 'unit': 'g'}],
-            steps=['Brown the beef.'],
+            ingredients=[{'name': 'beef mince', 'amount': 500, 'amount_max': None, 'unit': 'g', 'part': ''}],
+            steps=[{'text': 'Brown the beef.', 'part': ''}],
             servings=4,
         )
         with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
@@ -109,7 +109,7 @@ class SaveCaptionTests(TestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
         self.assertEqual(self.recipe.ingredients, parsed.ingredients)
-        self.assertEqual(self.recipe.steps, ['Brown the beef.'])
+        self.assertEqual(self.recipe.steps, parsed.steps)
         self.assertEqual(self.recipe.servings, 4)
 
     @override_settings(GROQ_API_KEY='test-key')
@@ -158,7 +158,7 @@ class ParseCaptionTests(SimpleTestCase):
             'minutes': 25,
             'difficulty': 'easy',
             'ingredients': [{'name': ' rice ', 'amount': 2, 'unit': 'cups'}],
-            'steps': ['Cook the rice.'],
+            'steps': [{'text': 'Cook the rice.', 'part': ''}],
             'servings': 2,
         }))
         parsed = parse_caption('Crispy rice salad: 2 cups rice...')
@@ -166,8 +166,8 @@ class ParseCaptionTests(SimpleTestCase):
             (parsed.name, parsed.tag, parsed.minutes, parsed.difficulty),
             ('Crispy rice salad', 'Rice', 25, 'easy'),
         )
-        self.assertEqual(parsed.ingredients, [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups'}])
-        self.assertEqual(parsed.steps, ['Cook the rice.'])
+        self.assertEqual(parsed.ingredients, [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups', 'part': ''}])
+        self.assertEqual(parsed.steps, [{'text': 'Cook the rice.', 'part': ''}])
         self.assertEqual(parsed.servings, 2)
         kwargs = create.call_args.kwargs
         self.assertEqual(kwargs['model'], 'test-model')
@@ -182,7 +182,7 @@ class ParseCaptionTests(SimpleTestCase):
                 {'name': '  ', 'amount': 1, 'unit': 'g'},
                 {'name': 'eggs', 'amount': -2, 'unit': ''},
             ],
-            'steps': ['Whisk.', '  '],
+            'steps': [{'text': 'Whisk.', 'part': ''}, {'text': '  ', 'part': ''}],
             'servings': 0,
             'minutes': -10,
             'difficulty': 'impossible',
@@ -190,10 +190,10 @@ class ParseCaptionTests(SimpleTestCase):
         }))
         parsed = parse_caption('Eggs')
         self.assertEqual(parsed.ingredients, [
-            {'name': 'salt', 'amount': None, 'amount_max': None, 'unit': ''},
-            {'name': 'eggs', 'amount': None, 'amount_max': None, 'unit': ''},
+            {'name': 'salt', 'amount': None, 'amount_max': None, 'unit': '', 'part': ''},
+            {'name': 'eggs', 'amount': None, 'amount_max': None, 'unit': '', 'part': ''},
         ])
-        self.assertEqual(parsed.steps, ['Whisk.'])
+        self.assertEqual(parsed.steps, [{'text': 'Whisk.', 'part': ''}])
         self.assertIsNone(parsed.servings)
         self.assertIsNone(parsed.minutes)
         self.assertEqual(parsed.difficulty, '')
@@ -210,10 +210,35 @@ class ParseCaptionTests(SimpleTestCase):
         }))
         parsed = parse_caption('2-3 tbsp olive oil')
         self.assertEqual(parsed.ingredients, [
-            {'name': 'olive oil', 'amount': 2, 'amount_max': 3, 'unit': 'tbsp'},
-            {'name': 'garlic', 'amount': 3, 'amount_max': None, 'unit': 'clove'},
-            {'name': 'chilli', 'amount': None, 'amount_max': None, 'unit': ''},
+            {'name': 'olive oil', 'amount': 2, 'amount_max': 3, 'unit': 'tbsp', 'part': ''},
+            {'name': 'garlic', 'amount': 3, 'amount_max': None, 'unit': 'clove', 'part': ''},
+            {'name': 'chilli', 'amount': None, 'amount_max': None, 'unit': '', 'part': ''},
         ])
+
+    def test_keeps_the_captions_parts(self):
+        self.mock_groq(json.dumps({
+            'ingredients': [
+                {'name': 'soy sauce', 'amount': 2, 'amount_max': None, 'unit': 'tbsp', 'part': ' Sauce: '},
+                {'name': 'chicken thighs', 'amount': 500, 'amount_max': None, 'unit': 'g', 'part': 'Chicken'},
+                {'name': 'rice', 'amount': 1, 'amount_max': None, 'unit': 'cup', 'part': 'x' * 60},
+            ],
+            'steps': [
+                {'text': 'Mix the sauce.', 'part': 'Sauce'},
+                {'text': 'Fry the chicken.', 'part': 'Chicken'},
+                {'text': 'Serve.', 'part': ''},
+            ],
+        }))
+        parsed = parse_caption('For the sauce: ... For the chicken: ...')
+        self.assertEqual([i['part'] for i in parsed.ingredients], ['Sauce', 'Chicken', 'x' * 40])
+        self.assertEqual(parsed.steps, [
+            {'text': 'Mix the sauce.', 'part': 'Sauce'},
+            {'text': 'Fry the chicken.', 'part': 'Chicken'},
+            {'text': 'Serve.', 'part': ''},
+        ])
+
+    def test_accepts_plain_string_steps(self):
+        self.mock_groq(json.dumps({'steps': [' Whisk. ', '']}))
+        self.assertEqual(parse_caption('Eggs').steps, [{'text': 'Whisk.', 'part': ''}])
 
     def test_empty_caption_skips_groq(self):
         create = self.mock_groq('{}')
@@ -246,3 +271,4 @@ class GetProviderTests(SimpleTestCase):
     def test_unknown_provider_raises(self):
         with self.assertRaisesMessage(ValueError, 'Unknown AI provider'):
             get_provider('nope')
+

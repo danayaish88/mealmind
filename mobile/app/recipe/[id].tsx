@@ -9,7 +9,7 @@ import { IconButton } from '@/components/IconButton'
 import { CheckIcon, ChevronLeftIcon, ClockIcon, HeartIcon } from '@/components/icons'
 import { TextLink } from '@/components/TextLink'
 import type { SavedRecipe } from '@/lib/types'
-import { ingredientQuantity, useRecipe } from '@/lib/useRecipe'
+import { groupByPart, ingredientQuantity, useRecipe } from '@/lib/useRecipe'
 import { recipeMeta, recipeName, saveRecipeFromLink } from '@/lib/useSavedRecipes'
 import { useSession } from '@/lib/useSession'
 import { colors, fonts, lineWidth, minTouchTarget, radius, space, type } from '@/theme'
@@ -155,27 +155,32 @@ function RecipeBody({ recipe, onDone }: { recipe: SavedRecipe; onDone: () => voi
             </Text>
           </View>
           <View style={styles.ingredients}>
-            {ingredients.map((ingredient, i) => {
-              const checked = got.has(i)
-              const qty = ingredientQuantity(ingredient)
-              const name = capitalize(ingredient.name)
-              return (
-                <Pressable
-                  key={i}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  accessibilityLabel={qty ? `${name}, ${qty}` : name}
-                  onPress={() => setGot((s) => toggle(s, i))}
-                  style={({ pressed }) => [styles.ingredient, pressed && styles.pressed]}
-                >
-                  <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-                    {checked && <CheckIcon color={colors.butter} />}
-                  </View>
-                  <Text style={[styles.ingredientName, checked && styles.ingredientNameChecked]}>{name}</Text>
-                  {qty ? <Text style={styles.quantity}>{qty}</Text> : null}
-                </Pressable>
-              )
-            })}
+            {groupByPart(ingredients).map((group, g) => (
+              <View key={g}>
+                {group.part ? <PartTitle part={group.part} /> : null}
+                {group.items.map(({ item: ingredient, index: i }) => {
+                  const checked = got.has(i)
+                  const qty = ingredientQuantity(ingredient)
+                  const name = capitalize(ingredient.name)
+                  return (
+                    <Pressable
+                      key={i}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                      accessibilityLabel={qty ? `${name}, ${qty}` : name}
+                      onPress={() => setGot((s) => toggle(s, i))}
+                      style={({ pressed }) => [styles.ingredient, pressed && styles.pressed]}
+                    >
+                      <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
+                        {checked && <CheckIcon color={colors.butter} />}
+                      </View>
+                      <Text style={[styles.ingredientName, checked && styles.ingredientNameChecked]}>{name}</Text>
+                      {qty ? <Text style={styles.quantity}>{qty}</Text> : null}
+                    </Pressable>
+                  )
+                })}
+              </View>
+            ))}
           </View>
         </>
       )}
@@ -190,35 +195,40 @@ function RecipeBody({ recipe, onDone }: { recipe: SavedRecipe; onDone: () => voi
               {done.size} of {steps.length} done
             </Text>
           </View>
-          <View style={styles.steps}>
-            {steps.map((text, i) => {
-              const finished = done.has(i)
-              return (
-                <View key={i} style={styles.step}>
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: finished }}
-                    accessibilityLabel={`Step ${i + 1}`}
-                    accessibilityHint={finished ? undefined : 'Marks the step as done'}
-                    onPress={() => setDone((s) => toggle(s, i))}
-                    hitSlop={4}
-                    style={({ pressed }) => [
-                      styles.stepCircle,
-                      finished && styles.stepCircleDone,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    {finished ? (
-                      <CheckIcon color={colors.butter} size={18} />
-                    ) : (
-                      <Text style={styles.stepNumber}>{i + 1}</Text>
-                    )}
-                  </Pressable>
-                  <Text style={[styles.stepText, finished && styles.stepTextDone]}>{text}</Text>
-                </View>
-              )
-            })}
-          </View>
+          {groupByPart(steps).map((group, g) => (
+            <View key={g}>
+              {group.part ? <PartTitle part={group.part} /> : null}
+              <View style={styles.steps}>
+                {group.items.map(({ item: { text }, index: i }) => {
+                  const finished = done.has(i)
+                  return (
+                    <View key={i} style={styles.step}>
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: finished }}
+                        accessibilityLabel={`Step ${i + 1}`}
+                        accessibilityHint={finished ? undefined : 'Marks the step as done'}
+                        onPress={() => setDone((s) => toggle(s, i))}
+                        hitSlop={4}
+                        style={({ pressed }) => [
+                          styles.stepCircle,
+                          finished && styles.stepCircleDone,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        {finished ? (
+                          <CheckIcon color={colors.butter} size={18} />
+                        ) : (
+                          <Text style={styles.stepNumber}>{i + 1}</Text>
+                        )}
+                      </Pressable>
+                      <Text style={[styles.stepText, finished && styles.stepTextDone]}>{text}</Text>
+                    </View>
+                  )
+                })}
+              </View>
+            </View>
+          ))}
         </>
       )}
 
@@ -226,6 +236,15 @@ function RecipeBody({ recipe, onDone }: { recipe: SavedRecipe; onDone: () => voi
         <Button label="Done, enjoy!" onPress={onDone} />
       </View>
     </>
+  )
+}
+
+// A heading for one part of the recipe, e.g. "Sauce", over its ingredients or steps.
+function PartTitle({ part }: { part: string }) {
+  return (
+    <Text style={styles.partTitle} accessibilityRole="header">
+      {part}
+    </Text>
   )
 }
 
@@ -251,6 +270,8 @@ const styles = StyleSheet.create({
     columnGap: space[2],
   },
   sectionTitle: { ...type.section, color: colors.navy },
+  // The design system has no sub-heading, so this is the nearest style: body-strong in navy.
+  partTitle: { ...type.bodyStrong, color: colors.navy, marginTop: space[5], marginBottom: space[1] },
   ingredients: { marginTop: 10 },
   ingredient: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 54 },
   checkbox: {

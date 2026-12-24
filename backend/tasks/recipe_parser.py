@@ -8,9 +8,12 @@ with a strict JSON schema (Structured Outputs), so the reply always has the same
     parsed.tag          # 'Rice'
     parsed.minutes      # 25, or None if it can't be told
     parsed.difficulty   # 'easy', 'medium', 'hard', or '' if it can't be told
-    parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups'}, ...]
+    parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups', 'part': ''}, ...]
                         # a range ("2-3 tbsp") gives amount 2, amount_max 3
-    parsed.steps        # ['Cook the rice.', ...]
+    parsed.steps        # [{'text': 'Cook the rice.', 'part': ''}, ...]
+
+``part`` is the caption's heading for that group of ingredients or steps
+("Sauce", "Chicken"), or '' when the caption doesn't split the recipe up.
     parsed.servings     # 2, or None if the caption doesn't say
 
 ``parse_caption`` returns None, and logs why, if the provider fails or replies
@@ -45,7 +48,14 @@ Use null for an amount that isn't given ("salt to taste") and "" for no unit \
 ("2 eggs"). Keep the name short and lower case, without the quantity.
 - For a range ("2-3 tbsp", "2 to 3 cloves"), put the low number in `amount` \
 and the high one in `amount_max`. Otherwise `amount_max` is null.
-- List the steps in order, one short instruction each, in the caption's language.
+- List the steps in order, one short instruction each, in the caption's language. \
+Put the instruction in `text`.
+- If the caption splits the recipe into parts under headings ("For the sauce:", \
+"Marinade", "Chicken"), set `part` on each ingredient and step to its part's \
+heading, short and in sentence case, without "For the" or a colon ("Sauce", \
+"Marinade", "Chicken"). Use exactly the same wording for the ingredients and \
+steps of one part. Use "" when the caption doesn't split it into parts, and for \
+items outside any part. Don't invent parts.
 - `servings` is how many people it feeds, or null if the caption doesn't say.
 - Only use what the caption says. Don't invent ingredients, amounts or steps. \
 If the caption has no recipe, return empty lists.
@@ -69,12 +79,24 @@ RECIPE_SCHEMA = {
                     'amount': {'type': ['number', 'null']},
                     'amount_max': {'type': ['number', 'null']},
                     'unit': {'type': 'string'},
+                    'part': {'type': 'string'},
                 },
-                'required': ['name', 'amount', 'amount_max', 'unit'],
+                'required': ['name', 'amount', 'amount_max', 'unit', 'part'],
                 'additionalProperties': False,
             },
         },
-        'steps': {'type': 'array', 'items': {'type': 'string'}},
+        'steps': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'text': {'type': 'string'},
+                    'part': {'type': 'string'},
+                },
+                'required': ['text', 'part'],
+                'additionalProperties': False,
+            },
+        },
         'servings': {'type': ['integer', 'null']},
     },
     'required': ['name', 'tag', 'minutes', 'difficulty', 'ingredients', 'steps', 'servings'],
@@ -89,6 +111,8 @@ class RecipeParseError(Exception):
 # The Recipe model's limits (api/models.py).
 MAX_NAME_LENGTH = 120
 MAX_TAG_LENGTH = 40
+# A part's heading ("Sauce") is a short label like a tag.
+MAX_PART_LENGTH = 40
 DIFFICULTIES = ('easy', 'medium', 'hard')
 
 
@@ -99,7 +123,7 @@ class ParsedRecipe:
     minutes: int | None = None
     difficulty: str = ''
     ingredients: list[dict] = field(default_factory=list)
-    steps: list[str] = field(default_factory=list)
+    steps: list[dict] = field(default_factory=list)
     servings: int | None = None
 
 
@@ -113,6 +137,10 @@ def _positive_number(value: object) -> float | int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
     return value
+
+
+def _part(item: dict) -> str:
+    return str(item.get('part') or '').strip().rstrip(':').strip()[:MAX_PART_LENGTH]
 
 
 def _clean(data: object) -> ParsedRecipe:
@@ -139,8 +167,16 @@ def _clean(data: object) -> ParsedRecipe:
             'amount': amount,
             'amount_max': amount_max,
             'unit': str(item.get('unit') or '').strip(),
+            'part': _part(item),
         })
-    steps = [str(step).strip() for step in data.get('steps') or [] if str(step).strip()]
+    steps = []
+    for step in data.get('steps') or []:
+        # Accept a bare string too, as steps were before they had parts.
+        if not isinstance(step, dict):
+            step = {'text': step}
+        text = str(step.get('text') or '').strip()
+        if text:
+            steps.append({'text': text, 'part': _part(step)})
     return ParsedRecipe(
         name=name,
         tag=tag,
