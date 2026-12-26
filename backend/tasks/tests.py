@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from unittest import mock
 
 import groq
@@ -9,6 +10,7 @@ from ai_providers import GroqProvider, get_provider
 from api.models import Recipe
 
 from .fetch_caption import fetch_caption, fetch_captions
+from .fetch_video import MAX_DURATION, downloaded_video
 from .recipe_parser import ParsedRecipe, parse_caption
 from .save_caption import _save_caption
 
@@ -64,6 +66,80 @@ class CaptionTests(SimpleTestCase):
                 ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
             )
         self.assertEqual(results, ['Tacos', ''])
+
+
+class DownloadedVideoTests(SimpleTestCase):
+    """downloaded_video with yt-dlp mocked out: the fake writes a small file."""
+
+    url = 'https://www.tiktok.com/@cook/video/123'
+
+    def mock_ydl(self, info=None, error=None, writes_file=True):
+        """Fake YoutubeDL. Like the real one, it applies match_filter and skips silently."""
+        def build(options):
+            def extract_info(url, download):
+                if error:
+                    raise error
+                result = dict(info or {})
+                if writes_file and options['match_filter'](result, incomplete=False) is None:
+                    path = Path(options['paths']['home']) / 'video.mp4'
+                    path.write_bytes(b'video')
+                    result['requested_downloads'] = [{'filepath': str(path)}]
+                return result
+
+            ydl = mock.MagicMock()
+            ydl.__enter__.return_value = ydl
+            ydl.extract_info.side_effect = extract_info
+            return ydl
+
+        patcher = mock.patch('tasks.fetch_video.yt_dlp.YoutubeDL', side_effect=build)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def assert_no_video(self, url=None):
+        with self.assertLogs('tasks.fetch_video', 'WARNING') as logs:
+            with downloaded_video(url or self.url) as video:
+                self.assertIsNone(video)
+        return logs.output[0]
+
+    def test_deletes_the_file_afterwards(self):
+        self.mock_ydl({'duration': 42})
+        with downloaded_video(self.url) as video:
+            self.assertEqual(video.path.read_bytes(), b'video')
+            self.assertEqual(video.duration, 42)
+        self.assertFalse(video.path.parent.exists())
+
+    def test_deletes_the_file_after_an_error(self):
+        self.mock_ydl({'duration': 42})
+        with self.assertRaisesMessage(RuntimeError, 'boom'):
+            with downloaded_video(self.url) as video:
+                raise RuntimeError('boom')
+        self.assertFalse(video.path.parent.exists())
+
+    def test_skips_long_videos(self):
+        self.mock_ydl({'duration': MAX_DURATION + 1})
+        self.assert_no_video()
+
+    def test_accepts_an_unknown_duration(self):
+        self.mock_ydl({})
+        with downloaded_video(self.url) as video:
+            self.assertIsNone(video.duration)
+
+    def test_post_without_a_video(self):
+        self.mock_ydl({'duration': 42}, writes_file=False)
+        self.assert_no_video()
+
+    def test_empty_carousel(self):
+        self.mock_ydl({'entries': []}, writes_file=False)
+        self.assert_no_video()
+
+    def test_download_error_is_logged(self):
+        self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
+        self.assertIn('Private video', self.assert_no_video())
+
+    def test_rejects_other_sites(self):
+        ydl = self.mock_ydl({'duration': 42})
+        self.assert_no_video('https://www.youtube.com/watch?v=1')
+        ydl.assert_not_called()
 
 
 @override_settings(GROQ_API_KEY='')
