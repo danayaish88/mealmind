@@ -9,137 +9,130 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from ai_providers import GroqProvider, get_provider
 from api.models import Recipe
 
-from .fetch_caption import fetch_caption, fetch_captions
-from .fetch_video import MAX_DURATION, downloaded_video
+from .fetch_post import MAX_DURATION, fetched_post
 from .recipe_parser import ParsedRecipe, parse_caption
 from .save_caption import _save_caption
 
 
-class CaptionTests(SimpleTestCase):
-    """fetch_caption with yt-dlp mocked out, so no network is needed."""
+class FetchedPostTests(SimpleTestCase):
+    """fetched_post with yt-dlp mocked out: the fake download writes a small file."""
 
-    def mock_ydl(self, info=None, error=None):
+    url = 'https://www.tiktok.com/@cook/video/123'
+    video_info = {'description': 'Tacos', 'duration': 42, 'formats': [{'vcodec': 'h264'}]}
+
+    def mock_ydl(self, info=None, error=None, download_error=None, writes_file=True):
         ydl = mock.MagicMock()
         ydl.__enter__.return_value = ydl
-        if error:
-            ydl.extract_info.side_effect = error
-        else:
-            ydl.extract_info.return_value = info
-        patcher = mock.patch('tasks.fetch_caption.yt_dlp.YoutubeDL', return_value=ydl)
+        ydl.extract_info.side_effect = error
+        ydl.extract_info.return_value = info
+        ydl.sanitize_info.side_effect = lambda info, remove_private_keys: dict(info)
+
+        def build(options):
+            def process_ie_result(info, download):
+                if download_error:
+                    raise download_error
+                path = Path(options['paths']['home']) / 'video.mp4'
+                if writes_file:
+                    path.write_bytes(b'video')
+                return {**info, 'requested_downloads': [{'filepath': str(path)}]}
+
+            ydl.process_ie_result.side_effect = process_ie_result
+            return ydl
+
+        patcher = mock.patch('tasks.fetch_post.yt_dlp.YoutubeDL', side_effect=build)
         patcher.start()
         self.addCleanup(patcher.stop)
         return ydl
 
-    async def test_returns_description_without_downloading(self):
+    def assert_no_video(self):
+        """The video can't be had, but the caption is still there. Returns the log."""
+        with fetched_post(self.url) as post:
+            with self.assertLogs('tasks.fetch_post', 'WARNING') as logs:
+                self.assertIsNone(post.download_video())
+            self.assertEqual(post.caption, 'Tacos')
+        return logs.output[0]
+
+    def test_reads_the_caption_without_downloading(self):
         ydl = self.mock_ydl({'description': '  Crispy rice salad  ', 'title': 'Video'})
-        url = 'https://www.tiktok.com/@cook/video/123'
-        self.assertEqual(await fetch_caption(url), 'Crispy rice salad')
-        ydl.extract_info.assert_called_once_with(url, download=False)
+        with fetched_post(self.url) as post:
+            self.assertEqual(post.caption, 'Crispy rice salad')
+        ydl.extract_info.assert_called_once_with(self.url, download=False)
+        ydl.process_ie_result.assert_not_called()
 
-    async def test_falls_back_to_title(self):
+    def test_caption_falls_back_to_title(self):
         self.mock_ydl({'description': None, 'title': 'Lemon pasta'})
-        caption = await fetch_caption('https://www.instagram.com/reel/abc/')
-        self.assertEqual(caption, 'Lemon pasta')
+        with fetched_post('https://www.instagram.com/reel/abc/') as post:
+            self.assertEqual(post.caption, 'Lemon pasta')
 
-    async def test_rejects_other_sites(self):
-        ydl = self.mock_ydl({'description': 'x'})
+    def test_rejects_other_sites(self):
+        ydl = self.mock_ydl(self.video_info)
         for url in [
             'https://www.youtube.com/watch?v=1',
             'https://notinstagram.com/reel/abc/',
             'https://instagram.com.evil.example/reel/abc/',
             'file:///etc/passwd',
         ]:
-            with self.subTest(url=url), self.assertLogs('tasks.fetch_caption', 'WARNING'):
-                self.assertEqual(await fetch_caption(url), '')
+            with self.subTest(url=url), self.assertLogs('tasks.fetch_post', 'WARNING'):
+                with fetched_post(url) as post:
+                    self.assertIsNone(post)
         ydl.extract_info.assert_not_called()
 
-    async def test_download_error_is_logged(self):
+    def test_lookup_error_is_logged(self):
         self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
-        with self.assertLogs('tasks.fetch_caption', 'WARNING') as logs:
-            self.assertEqual(await fetch_caption('https://vm.tiktok.com/ZMabc/'), '')
+        with self.assertLogs('tasks.fetch_post', 'WARNING') as logs:
+            with fetched_post('https://vm.tiktok.com/ZMabc/') as post:
+                self.assertIsNone(post)
         self.assertIn('Private video', logs.output[0])
 
-    async def test_fetch_captions_keeps_failures_in_place(self):
-        self.mock_ydl({'description': 'Tacos'})
-        with self.assertLogs('tasks.fetch_caption', 'WARNING'):
-            results = await fetch_captions(
-                ['https://www.tiktok.com/@a/video/1', 'https://example.com/x']
-            )
-        self.assertEqual(results, ['Tacos', ''])
-
-
-class DownloadedVideoTests(SimpleTestCase):
-    """downloaded_video with yt-dlp mocked out: the fake writes a small file."""
-
-    url = 'https://www.tiktok.com/@cook/video/123'
-
-    def mock_ydl(self, info=None, error=None, writes_file=True):
-        """Fake YoutubeDL. Like the real one, it applies match_filter and skips silently."""
-        def build(options):
-            def extract_info(url, download):
-                if error:
-                    raise error
-                result = dict(info or {})
-                if writes_file and options['match_filter'](result, incomplete=False) is None:
-                    path = Path(options['paths']['home']) / 'video.mp4'
-                    path.write_bytes(b'video')
-                    result['requested_downloads'] = [{'filepath': str(path)}]
-                return result
-
-            ydl = mock.MagicMock()
-            ydl.__enter__.return_value = ydl
-            ydl.extract_info.side_effect = extract_info
-            return ydl
-
-        patcher = mock.patch('tasks.fetch_video.yt_dlp.YoutubeDL', side_effect=build)
-        self.addCleanup(patcher.stop)
-        return patcher.start()
-
-    def assert_no_video(self, url=None):
-        with self.assertLogs('tasks.fetch_video', 'WARNING') as logs:
-            with downloaded_video(url or self.url) as video:
-                self.assertIsNone(video)
-        return logs.output[0]
-
-    def test_deletes_the_file_afterwards(self):
-        self.mock_ydl({'duration': 42})
-        with downloaded_video(self.url) as video:
+    def test_downloads_the_video_with_one_lookup(self):
+        ydl = self.mock_ydl(self.video_info)
+        with fetched_post(self.url) as post:
+            video = post.download_video()
             self.assertEqual(video.path.read_bytes(), b'video')
             self.assertEqual(video.duration, 42)
         self.assertFalse(video.path.parent.exists())
+        ydl.extract_info.assert_called_once()
 
-    def test_deletes_the_file_after_an_error(self):
-        self.mock_ydl({'duration': 42})
+    def test_deletes_the_video_after_an_error(self):
+        self.mock_ydl(self.video_info)
         with self.assertRaisesMessage(RuntimeError, 'boom'):
-            with downloaded_video(self.url) as video:
+            with fetched_post(self.url) as post:
+                video = post.download_video()
                 raise RuntimeError('boom')
         self.assertFalse(video.path.parent.exists())
 
+    def test_downloads_the_first_video_of_a_carousel(self):
+        self.mock_ydl({'description': 'Tacos', 'entries': [self.video_info]})
+        with fetched_post(self.url) as post:
+            self.assertEqual(post.download_video().duration, 42)
+
+    def test_download_error_keeps_the_caption(self):
+        self.mock_ydl(self.video_info, download_error=yt_dlp.utils.DownloadError('HTTP 403'))
+        self.assertIn('HTTP 403', self.assert_no_video())
+
     def test_skips_long_videos(self):
-        self.mock_ydl({'duration': MAX_DURATION + 1})
+        ydl = self.mock_ydl({**self.video_info, 'duration': MAX_DURATION + 1})
+        self.assert_no_video()
+        ydl.process_ie_result.assert_not_called()
+
+    def test_skipped_download_gives_no_video(self):
+        self.mock_ydl(self.video_info, writes_file=False)
         self.assert_no_video()
 
-    def test_accepts_an_unknown_duration(self):
-        self.mock_ydl({})
-        with downloaded_video(self.url) as video:
-            self.assertIsNone(video.duration)
+    def test_posts_without_a_video(self):
+        for extra in [{'formats': []}, {'formats': [{'vcodec': 'none'}]}, {'entries': []}]:
+            with self.subTest(extra=extra):
+                ydl = self.mock_ydl({**self.video_info, **extra})
+                self.assert_no_video()
+                ydl.process_ie_result.assert_not_called()
 
-    def test_post_without_a_video(self):
-        self.mock_ydl({'duration': 42}, writes_file=False)
-        self.assert_no_video()
 
-    def test_empty_carousel(self):
-        self.mock_ydl({'entries': []}, writes_file=False)
-        self.assert_no_video()
-
-    def test_download_error_is_logged(self):
-        self.mock_ydl(error=yt_dlp.utils.DownloadError('Private video'))
-        self.assertIn('Private video', self.assert_no_video())
-
-    def test_rejects_other_sites(self):
-        ydl = self.mock_ydl({'duration': 42})
-        self.assert_no_video('https://www.youtube.com/watch?v=1')
-        ydl.assert_not_called()
+def fake_post(caption):
+    """Stands in for fetched_post; caption None means the post can't be read."""
+    fetched = mock.MagicMock()
+    fetched.return_value.__enter__.return_value = None if caption is None else mock.Mock(caption=caption)
+    fetched.return_value.__exit__.return_value = False
+    return mock.patch('tasks.save_caption.fetched_post', fetched)
 
 
 @override_settings(GROQ_API_KEY='')
@@ -157,14 +150,13 @@ class SaveCaptionTests(TestCase):
         self.addCleanup(patcher.stop)
 
     def test_saves_the_caption(self):
-        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')):
+        with fake_post('Beef tacos'):
             _save_caption(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
 
     def test_failure_leaves_caption_empty(self):
-        failing = mock.AsyncMock(return_value='')
-        with mock.patch('tasks.save_caption.fetch_caption', failing), \
+        with fake_post(None), \
                 mock.patch('tasks.save_caption.recipe_parser.parse_caption') as parse:
             _save_caption(self.recipe.pk, self.recipe.url)
         parse.assert_not_called()
@@ -178,7 +170,7 @@ class SaveCaptionTests(TestCase):
             steps=[{'text': 'Brown the beef.', 'part': ''}],
             servings=4,
         )
-        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
+        with fake_post('Beef tacos'), \
                 mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=parsed) as parse:
             _save_caption(self.recipe.pk, self.recipe.url)
         parse.assert_called_once_with('Beef tacos')
@@ -193,7 +185,7 @@ class SaveCaptionTests(TestCase):
         self.recipe.name, self.recipe.tag, self.recipe.minutes, self.recipe.difficulty = 'My tacos', '', None, ''
         self.recipe.save()
         parsed = ParsedRecipe(name='Beef tacos', tag='Beef', minutes=25, difficulty='medium')
-        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
+        with fake_post('Beef tacos'), \
                 mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=parsed):
             _save_caption(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
@@ -203,7 +195,7 @@ class SaveCaptionTests(TestCase):
         )
 
     def test_parse_failure_keeps_the_caption(self):
-        with mock.patch('tasks.save_caption.fetch_caption', mock.AsyncMock(return_value='Beef tacos')), \
+        with fake_post('Beef tacos'), \
                 mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=None):
             _save_caption(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()

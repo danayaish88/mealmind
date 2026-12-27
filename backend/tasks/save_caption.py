@@ -5,7 +5,6 @@ doesn't wait for Instagram, TikTok or Groq. If the process stops first, the
 work is lost: the caption stays '' (or the recipe stays unparsed).
 """
 
-import asyncio
 import logging
 import threading
 
@@ -14,13 +13,13 @@ from django.db import connection
 from api.models import Recipe
 
 from . import recipe_parser
-from .fetch_caption import fetch_caption
+from .fetch_post import fetched_post
 
 logger = logging.getLogger(__name__)
 
 
 def save_caption_in_background(recipe_id: int, url: str) -> threading.Thread:
-    """Start _save_caption on its own thread and event loop, and return at once.
+    """Start _save_caption on its own thread, and return at once.
 
     Called from the (synchronous) recipe POST after its transaction commits.
     """
@@ -34,13 +33,14 @@ def save_caption_in_background(recipe_id: int, url: str) -> threading.Thread:
 def _save_caption(recipe_id: int, url: str) -> None:
     """Read the caption of the recipe's post, store it, then parse it into a recipe.
 
-    Runs on its own thread, so it gets its own event loop and DB connection.
-    fetch_caption and parse_caption log their own failures: a caption that
+    Runs on its own thread, so it gets its own DB connection.
+    fetched_post and parse_caption log their own failures: a caption that
     can't be read leaves the recipe's caption '', and one that can't be parsed
     (or GROQ_API_KEY isn't set) leaves it with no ingredients or steps.
     """
     try:
-        caption = asyncio.run(fetch_caption(url))
+        with fetched_post(url) as post:
+            caption = post.caption if post else ''
         if not caption:
             return
         Recipe.objects.filter(pk=recipe_id).update(caption=caption)
