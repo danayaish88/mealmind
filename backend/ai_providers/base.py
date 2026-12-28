@@ -6,6 +6,7 @@ prompt and the schema; the provider only knows how to talk to its API.
 """
 
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 
 class ProviderError(Exception):
@@ -26,3 +27,13 @@ class AIProvider(ABC):
 
         Raises ProviderError if the request fails or the reply isn't valid JSON.
         """
+
+    def complete_json_from_video(
+        self, system_prompt: str, user_message: str, video_path: Path, fps: float, schema: dict, schema_name: str
+    ) -> object:
+        """Like complete_json, but the model also watches and listens to a video.
+
+        ``fps`` is how many frames per second it looks at. Providers that can't
+        read video keep this default, which raises ProviderError.
+        """
+        raise ProviderError(f'{self.name} cannot read video')

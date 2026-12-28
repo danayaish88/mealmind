@@ -11,10 +11,12 @@ PROVIDERS.
 from django.conf import settings
 
 from .base import AIProvider, ProviderError
+from .gemini_provider import GeminiProvider
 from .groq_provider import GroqProvider
 
 PROVIDERS: dict[str, type[AIProvider]] = {
     GroqProvider.name: GroqProvider,
+    GeminiProvider.name: GeminiProvider,
 }
 
 
@@ -27,4 +29,4 @@ def get_provider(name: str | None = None) -> AIProvider:
         raise ValueError(f'Unknown AI provider {name!r}; choose from {", ".join(PROVIDERS)}') from None
 
 
-__all__ = ['AIProvider', 'GroqProvider', 'PROVIDERS', 'ProviderError', 'get_provider']
+__all__ = ['AIProvider', 'GeminiProvider', 'GroqProvider', 'PROVIDERS', 'ProviderError', 'get_provider']

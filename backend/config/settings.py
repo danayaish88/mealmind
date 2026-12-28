@@ -153,6 +153,11 @@ AI_PROVIDER = os.getenv('AI_PROVIDER', 'groq')
 GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
 GROQ_MODEL = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
 
+# Gemini, which can also read video. The model must accept video and support
+# Structured Outputs.
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.8-flash')
+
 REST_FRAMEWORK = {
     # API requests authenticate with a Supabase access token (Bearer header).
     # Session auth is kept so the browsable API works after logging in to /admin.

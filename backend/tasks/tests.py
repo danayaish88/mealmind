@@ -6,7 +6,9 @@ import groq
 import yt_dlp
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from ai_providers import GroqProvider, get_provider
+from google.genai import types
+
+from ai_providers import GeminiProvider, GroqProvider, ProviderError, get_provider
 from api.models import Recipe
 
 from .fetch_post import MAX_DURATION, fetched_post
@@ -331,7 +333,105 @@ class ParseCaptionTests(SimpleTestCase):
         self.assertIn('invalid JSON', logs.output[0])
 
 
+@override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model')
+class GeminiProviderTests(SimpleTestCase):
+    """GeminiProvider with the Gemini client mocked out, so no network is needed."""
+
+    schema = {'type': 'object'}
+
+    def setUp(self):
+        self.client = mock.MagicMock()
+        self.client.__enter__.return_value = self.client
+        self.client.__exit__.return_value = False
+        self.client.files.upload.return_value = self.file('ACTIVE')
+        self.create = self.client.interactions.create
+        self.reply('{"name": "Tacos"}')
+        for target, value in [('genai.Client', self.client), ('time.sleep', None)]:
+            patcher = mock.patch(f'ai_providers.gemini_provider.{target}', return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def file(self, state):
+        return types.File(name='files/abc', uri='https://files/abc', mime_type='video/mp4', state=state)
+
+    def reply(self, text, status='completed'):
+        self.create.return_value = mock.Mock(status=status, output_text=text)
+
+    def ask_about_video(self):
+        return GeminiProvider().complete_json_from_video(
+            'Be a cook.', 'The caption', Path('video.mp4'), 2, self.schema, 'recipe'
+        )
+
+    def assert_deleted(self):
+        self.client.files.delete.assert_called_once_with(name='files/abc')
+
+    def test_asks_about_text(self):
+        data = GeminiProvider().complete_json('Be a cook.', 'The caption', self.schema, 'recipe')
+        self.assertEqual(data, {'name': 'Tacos'})
+        kwargs = self.create.call_args.kwargs
+        self.assertEqual(kwargs['model'], 'test-model')
+        self.assertEqual(kwargs['system_instruction'], 'Be a cook.')
+        self.assertEqual(kwargs['input'], [{'type': 'text', 'text': 'The caption'}])
+        self.assertEqual(kwargs['response_format']['schema'], self.schema)
+        self.assertIs(kwargs['store'], False)
+        self.client.files.upload.assert_not_called()
+
+    def test_asks_about_a_video_then_deletes_it(self):
+        self.assertEqual(self.ask_about_video(), {'name': 'Tacos'})
+        self.client.files.upload.assert_called_once_with(file=Path('video.mp4'))
+        video, text = self.create.call_args.kwargs['input']
+        self.assertEqual(video['uri'], 'https://files/abc')
+        self.assertEqual(video['processing'], {'type': 'static', 'fps': 2})
+        self.assertEqual(text, {'type': 'text', 'text': 'The caption'})
+        self.assert_deleted()
+
+    def test_waits_until_the_video_is_ready(self):
+        self.client.files.upload.return_value = self.file('PROCESSING')
+        self.client.files.get.side_effect = [self.file('PROCESSING'), self.file('ACTIVE')]
+        self.assertEqual(self.ask_about_video(), {'name': 'Tacos'})
+        self.assertEqual(self.client.files.get.call_count, 2)
+
+    def test_gives_up_on_a_video_that_is_never_ready(self):
+        self.client.files.upload.return_value = self.file('PROCESSING')
+        with mock.patch('ai_providers.gemini_provider.PROCESSING_TIMEOUT', -1):
+            with self.assertRaisesMessage(ProviderError, 'took too long'):
+                self.ask_about_video()
+        self.create.assert_not_called()
+        self.assert_deleted()
+
+    def test_video_gemini_cannot_prepare(self):
+        self.client.files.upload.return_value = self.file('FAILED')
+        with self.assertRaisesMessage(ProviderError, 'could not prepare'):
+            self.ask_about_video()
+        self.assert_deleted()
+
+    def test_library_error_becomes_provider_error(self):
+        self.create.side_effect = RuntimeError('quota')
+        with self.assertRaisesMessage(ProviderError, 'quota'):
+            self.ask_about_video()
+        self.assert_deleted()
+
+    def test_failed_delete_keeps_the_reply(self):
+        self.client.files.delete.side_effect = RuntimeError('offline')
+        with self.assertLogs('ai_providers.gemini_provider', 'WARNING'):
+            self.assertEqual(self.ask_about_video(), {'name': 'Tacos'})
+
+    def test_unusable_replies(self):
+        for text, status in [('not json', 'completed'), (None, 'completed'), ('{"name": "Ta', 'incomplete')]:
+            with self.subTest(text=text, status=status):
+                self.reply(text, status)
+                with self.assertRaises(ProviderError):
+                    GeminiProvider().complete_json('Be a cook.', 'Hi', self.schema, 'recipe')
+
+
 class GetProviderTests(SimpleTestCase):
+    def test_gemini_is_available(self):
+        self.assertIsInstance(get_provider('gemini'), GeminiProvider)
+
+    def test_groq_cannot_read_video(self):
+        with self.assertRaisesMessage(ProviderError, 'groq cannot read video'):
+            GroqProvider().complete_json_from_video('', '', Path('video.mp4'), 1, {}, 'recipe')
+
     @override_settings(AI_PROVIDER='Groq')
     def test_returns_the_configured_provider(self):
         self.assertIsInstance(get_provider(), GroqProvider)
