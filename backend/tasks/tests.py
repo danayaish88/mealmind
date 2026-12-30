@@ -11,8 +11,8 @@ from google.genai import types
 from ai_providers import GeminiProvider, GroqProvider, ProviderError, get_provider
 from api.models import Recipe
 
-from .fetch_post import MAX_DURATION, fetched_post
-from .recipe_parser import ParsedRecipe, parse_caption
+from .fetch_post import MAX_DURATION, Video, fetched_post
+from .recipe_parser import RECIPE_SCHEMA, ParsedRecipe, can_parse_video, parse_caption, parse_video
 from .save_caption import _save_caption
 
 
@@ -331,6 +331,62 @@ class ParseCaptionTests(SimpleTestCase):
         with self.assertLogs('tasks.recipe_parser', 'WARNING') as logs:
             self.assertIsNone(parse_caption('Tacos'))
         self.assertIn('invalid JSON', logs.output[0])
+
+
+@override_settings(VIDEO_AI_PROVIDER='gemini', GEMINI_API_KEY='test-key')
+class ParseVideoTests(SimpleTestCase):
+    """parse_video with the provider's video call mocked out."""
+
+    video = Video(path=Path('video.mp4'), duration=60)
+
+    def mock_provider(self, data=None, error=None):
+        patcher = mock.patch.object(
+            GeminiProvider, 'complete_json_from_video', return_value=data, side_effect=error
+        )
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def test_sends_the_video_and_the_caption(self):
+        ask = self.mock_provider({
+            'name': ' Garlic rice ',
+            'ingredients': [{'name': 'garlic', 'amount': 2, 'amount_max': None, 'unit': 'clove', 'part': ''}],
+            'steps': [{'text': 'Fry the garlic.', 'part': ''}, {'text': ' ', 'part': ''}],
+        })
+        parsed = parse_video(self.video, ' So good! ')
+        self.assertEqual(parsed.name, 'Garlic rice')
+        self.assertEqual(parsed.ingredients[0]['amount'], 2)
+        self.assertEqual(parsed.steps, [{'text': 'Fry the garlic.', 'part': ''}])
+        _, message, path, _, schema, _ = ask.call_args.args
+        self.assertEqual(message, 'The caption:\n\nSo good!')
+        self.assertEqual(path, self.video.path)
+        self.assertEqual(schema, RECIPE_SCHEMA)
+
+    def test_works_without_a_caption(self):
+        ask = self.mock_provider({'name': 'Garlic rice'})
+        self.assertEqual(parse_video(self.video, '  ').name, 'Garlic rice')
+        self.assertEqual(ask.call_args.args[1], 'This post has no caption.')
+
+    def test_looks_at_fewer_frames_in_long_videos(self):
+        ask = self.mock_provider({})
+        for duration, fps in [(120, 2), (121, 1), (None, 1)]:
+            with self.subTest(duration=duration):
+                parse_video(Video(path=Path('video.mp4'), duration=duration), '')
+                self.assertEqual(ask.call_args.args[3], fps)
+
+    def test_failures_are_logged(self):
+        for data, error in [(None, ProviderError('quota')), (['not a recipe'], None)]:
+            with self.subTest(data=data, error=error):
+                self.mock_provider(data, error)
+                with self.assertLogs('tasks.recipe_parser', 'WARNING'):
+                    self.assertIsNone(parse_video(self.video, 'Tacos'))
+
+    def test_skips_the_provider_without_a_key(self):
+        ask = self.mock_provider({})
+        self.assertTrue(can_parse_video())
+        with override_settings(GEMINI_API_KEY=''):
+            self.assertFalse(can_parse_video())
+            self.assertIsNone(parse_video(self.video, 'Tacos'))
+        ask.assert_not_called()
 
 
 @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model')

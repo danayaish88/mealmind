@@ -148,6 +148,10 @@ SUPABASE_URL = os.getenv('SUPABASE_URL', '').rstrip('/')
 # (a name from ai_providers.PROVIDERS).
 AI_PROVIDER = os.getenv('AI_PROVIDER', 'groq')
 
+# The one that watches a post's video and reads it together with the caption. It
+# must be able to read video. Without its API key, only captions are read.
+VIDEO_AI_PROVIDER = os.getenv('VIDEO_AI_PROVIDER', 'gemini')
+
 # Groq. Leave the key empty to skip parsing. The model must support Structured
 # Outputs (json_schema).
 GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
@@ -156,7 +160,7 @@ GROQ_MODEL = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
 # Gemini, which can also read video. The model must accept video and support
 # Structured Outputs.
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
-GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.8-flash')
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.6-flash')
 
 REST_FRAMEWORK = {
     # API requests authenticate with a Supabase access token (Bearer header).
