@@ -123,7 +123,7 @@ function RecipeBody({ recipe, onDone }: { recipe: SavedRecipe; onDone: () => voi
   const { ingredients, steps } = recipe
   const meta = [recipeMeta(recipe), recipe.tag].filter(Boolean).join(' · ')
   // A recipe saved from a link is read in the background; until then (or if
-  // its caption couldn't be read) there are no ingredients or steps.
+  // its post couldn't be read) there are no ingredients or steps.
   const unread = ingredients.length === 0 && steps.length === 0
 
   return (

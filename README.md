@@ -6,6 +6,7 @@ A fun little cooking app for iOS and Android.
 - **Backend:** Django 5.2 LTS + Django REST Framework (`backend/`)
 - **Database:** PostgreSQL: local Docker for development, [Supabase](https://supabase.com/) for hosted environments
 - **Auth:** Supabase Auth
+- **AI:** Gemini reads recipes from videos; Groq reads them from captions when the video can't be used
 
 ## Prerequisites
 
@@ -13,6 +14,7 @@ A fun little cooking app for iOS and Android.
 - Node 20+
 - PostgreSQL 14+ — either via Docker (`docker compose up -d db`) or a local install
   (e.g. [Postgres.app](https://postgresapp.com/) or `brew install postgresql@16`)
+- [ffmpeg](https://ffmpeg.org/) (`brew install ffmpeg`), to read recipes from videos
 - A phone with **Expo Go** installed (App Store / Google Play), on the same Wi-Fi as your computer
 
 ## 1. Database
@@ -62,6 +64,17 @@ python manage.py runserver 0.0.0.0:8000
 
 Health check: http://localhost:8000/api/health/
 
+### Reading recipes from links
+
+Set these in `backend/.env` so that recipes saved from a TikTok or Instagram link are filled in:
+
+- `GEMINI_API_KEY` ([get one](https://aistudio.google.com/apikey)): reads the video, the voice and the
+  caption together.
+- `GROQ_API_KEY` ([get one](https://console.groq.com/keys)): reads the caption alone, when there's no
+  Gemini key or the video can't be used.
+
+A recipe can take a few minutes to appear. Restarting Django before then loses it.
+
 ## 3. Mobile app
 
 ```sh
@@ -89,6 +102,8 @@ need a signed-in user. Check with http://localhost:8000/api/me/ (returns 401 wit
 backend/
   config/      Django project settings and root URLs
   api/         API app (views, urls, auth)
+  tasks/       Background work: fetching posts and turning them into recipes
+  ai_providers/  Gemini and Groq
 mobile/
   app/         Screens, routed by file name (Expo Router)
   src/         Design tokens (theme.ts), components, Supabase and API helpers

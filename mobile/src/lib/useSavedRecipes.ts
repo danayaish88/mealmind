@@ -49,7 +49,7 @@ export function useSavedRecipes() {
   return { ...state, refreshing, reload }
 }
 
-// A recipe saved from a link has no name until its caption is read.
+// A recipe saved from a link has no name until its post is read.
 export function recipeName({ name }: Pick<SavedRecipe, 'name'>): string {
   return name || 'New recipe'
 }

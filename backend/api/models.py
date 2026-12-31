@@ -9,7 +9,7 @@ class Recipe(models.Model):
         HARD = 'hard', 'Hard'
 
     # A recipe saved from just a link starts with no name, tag, time or
-    # difficulty; the caption task fills in whichever ones are still empty.
+    # difficulty; the background task fills in whichever ones are still empty.
     name = models.CharField(max_length=120, blank=True)
     # A short label the app filters by, e.g. "Chicken" or "Minced meat".
     tag = models.CharField(max_length=40, blank=True)
@@ -21,7 +21,7 @@ class Recipe(models.Model):
     caption = models.TextField(blank=True)
     # Each ingredient is {"name": str, "amount": float | None, "amount_max": float | None,
     # "unit": str, "part": str}. amount_max is the top of a range ("2-3 tbsp"), else None.
-    # part is the caption's heading for its group ("Sauce"), else "".
+    # part is the post's heading for its group ("Sauce"), else "".
     ingredients = models.JSONField(default=list, blank=True)
     # Each step is {"text": str, "part": str}, in order; part as for ingredients.
     steps = models.JSONField(default=list, blank=True)

@@ -84,7 +84,7 @@ export default function Home() {
   async function addRecipe(url: string) {
     await saveRecipeFromLink(url)
     // Show the new recipe at the top of the list; it says "New recipe" until
-    // its caption has been read.
+    // its post has been read.
     setFilter(ALL)
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     saved.reload()

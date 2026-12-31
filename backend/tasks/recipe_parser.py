@@ -13,10 +13,10 @@ with a strict JSON schema (Structured Outputs), so the reply always has the same
     parsed.ingredients  # [{'name': 'rice', 'amount': 2, 'amount_max': None, 'unit': 'cups', 'part': ''}, ...]
                         # a range ("2-3 tbsp") gives amount 2, amount_max 3
     parsed.steps        # [{'text': 'Cook the rice.', 'part': ''}, ...]
+    parsed.servings     # 2, or None if the post doesn't say
 
-``part`` is the caption's heading for that group of ingredients or steps
-("Sauce", "Chicken"), or '' when the caption doesn't split the recipe up.
-    parsed.servings     # 2, or None if the caption doesn't say
+``part`` is the post's heading for that group of ingredients or steps
+("Sauce", "Chicken"), or '' when the post doesn't split the recipe up.
 
 Both return None, and log why, if the provider fails or replies with bad JSON.
 If the provider isn't configured (its API key isn't set) they return None without

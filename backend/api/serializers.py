@@ -16,11 +16,11 @@ class RecipeSerializer(serializers.ModelSerializer):
             'id', 'name', 'tag', 'minutes', 'difficulty', 'url',
             'ingredients', 'steps', 'servings', 'saved_at', 'favorite',
         ]
-        # Filled in by the background task from the post's caption.
+        # Filled in by the background task from the post's video and caption.
         read_only_fields = ['ingredients', 'steps', 'servings']
 
     def validate(self, attrs):
-        # A link is enough: the caption task names the recipe. Without one,
+        # A link is enough: the background task names the recipe. Without one,
         # nothing would ever fill the name in.
         if not attrs.get('url') and not attrs.get('name', '').strip():
             raise serializers.ValidationError({'name': 'Give the recipe a name or a link.'})

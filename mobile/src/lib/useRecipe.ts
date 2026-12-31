@@ -99,7 +99,7 @@ function formatAmount(n: number): string {
   return String(Math.round(n * 100) / 100)
 }
 
-// "250 g", "2–3 tbsp", "8", or "" when the caption gives no amount ("salt to taste").
+// "250 g", "2–3 tbsp", "8", or "" when the post gives no amount ("salt to taste").
 export function ingredientQuantity({ amount, amount_max, unit }: Ingredient): string {
   if (amount === null) return unit
   const value =
@@ -117,7 +117,7 @@ export interface PartGroup<T> {
 }
 
 // Groups runs of ingredients or steps that share a part ("Sauce", "Chicken"),
-// keeping the caption's order. A recipe with no parts is one group with part "".
+// keeping the recipe's order. A recipe with no parts is one group with part "".
 export function groupByPart<T extends { part: string }>(items: readonly T[]): PartGroup<T>[] {
   const groups: PartGroup<T>[] = []
   items.forEach((item, index) => {

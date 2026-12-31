@@ -17,19 +17,19 @@ export interface SavedRecipe {
   id: number
   /** "" while a recipe saved from a link is still being read (and if it couldn't be) */
   name: string
-  /** Filter label, e.g. "Chicken"; "" until read from the caption */
+  /** Filter label, e.g. "Chicken"; "" until read from the post */
   tag: string
-  /** Total time in minutes; null until read from the caption */
+  /** Total time in minutes; null until read from the post */
   minutes: number | null
-  /** "" until read from the caption */
+  /** "" until read from the post */
   difficulty: Difficulty | ''
   /** Where the recipe came from, e.g. a TikTok or Instagram post; "" if unknown */
   url: string
-  /** Parsed by Groq from the caption of the post at `url`, which is read in the background after POST, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
+  /** Read from the video, voice and caption of the post at `url` in the background after POST, which can take a few minutes, so [] at first (and if it couldn't be parsed). Name, tag, minutes and difficulty are filled in then too, if the cook left them out. */
   ingredients: Ingredient[]
-  /** Parsed from the caption, in order; [] at first */
+  /** Parsed from the post, in order; [] at first */
   steps: Step[]
-  /** How many people it feeds, if the caption says; null otherwise */
+  /** How many people it feeds, if the post says; null otherwise */
   servings: number | null
   /** ISO 8601 */
   saved_at: string
@@ -37,23 +37,23 @@ export interface SavedRecipe {
   favorite: boolean
 }
 
-/** One ingredient parsed from a caption, e.g. { name: "rice", amount: 2, unit: "cups" }. */
+/** One ingredient parsed from a post, e.g. { name: "rice", amount: 2, unit: "cups" }. */
 export interface Ingredient {
   name: string
-  /** null when the caption gives none ("salt to taste") */
+  /** null when the post gives none ("salt to taste") */
   amount: number | null
   /** top of a range ("2-3 tbsp" is amount 2, amount_max 3); null otherwise */
   amount_max: number | null
   /** "" when there's no unit ("2 eggs") */
   unit: string
-  /** The caption's heading for this ingredient's part of the recipe, e.g. "Sauce"; "" when it has none */
+  /** The post's heading for this ingredient's part of the recipe, e.g. "Sauce"; "" when it has none */
   part: string
 }
 
-/** One step parsed from a caption, e.g. { text: "Whisk the sauce.", part: "Sauce" }. */
+/** One step parsed from a post, e.g. { text: "Whisk the sauce.", part: "Sauce" }. */
 export interface Step {
   text: string
-  /** The caption's heading for this step's part of the recipe, e.g. "Sauce"; "" when it has none */
+  /** The post's heading for this step's part of the recipe, e.g. "Sauce"; "" when it has none */
   part: string
 }
 
@@ -61,7 +61,7 @@ export type Difficulty = 'easy' | 'medium' | 'hard'
 
 /**
  * Body of POST /api/me/recipes/. The new recipe is saved for the cook.
- * Give a `url`, a `name`, or both: with just a link, the rest is read from the post's caption.
+ * Give a `url`, a `name`, or both: with just a link, the rest is read from the post.
  */
 export interface NewRecipe {
   name?: string
