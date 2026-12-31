@@ -38,9 +38,9 @@ class RecipeViewSet(
     """The signed-in cook's saved recipes, most recently saved first.
 
     POST creates a recipe and saves it for the cook, then reads its post's
-    caption in the background (ingredients and steps are [] in the response and
+    video and caption in the background (ingredients and steps are [] in the response and
     are filled in later). A `url` alone is enough: the name, tag, minutes and difficulty the
-    cook leaves out are filled in from the caption. A recipe the cook hasn't
+    cook leaves out are filled in from the post. A recipe the cook hasn't
     saved is a 404.
 
     PUT /api/me/recipes/<id>/favorite/ marks the recipe as one of the cook's

@@ -137,7 +137,7 @@ def fake_post(caption):
     return mock.patch('tasks.save_caption.fetched_post', fetched)
 
 
-@override_settings(GROQ_API_KEY='')
+@override_settings(GROQ_API_KEY='', GEMINI_API_KEY='')
 class SaveCaptionTests(TestCase):
     """The background task's body, run on the test's own thread."""
 
@@ -203,6 +203,86 @@ class SaveCaptionTests(TestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
         self.assertEqual(self.recipe.ingredients, [])
+
+
+@override_settings(GROQ_API_KEY='test-key', GEMINI_API_KEY='test-key', VIDEO_AI_PROVIDER='gemini')
+class SaveVideoTests(TestCase):
+    """The background task when it can use the video."""
+
+    from_video = ParsedRecipe(name='Garlic rice', steps=[{'text': 'Fry the garlic.', 'part': ''}])
+    from_caption = ParsedRecipe(name='Rice')
+
+    def setUp(self):
+        self.recipe = Recipe.objects.create(url='https://www.tiktok.com/@cook/video/123')
+        self.video = Video(path=Path('video.mp4'), duration=60)
+        self.post = mock.Mock(caption='So good!', url=self.recipe.url)
+        self.post.download_video.return_value = self.video
+        fetched = self.patch('fetched_post')
+        fetched.return_value.__enter__.return_value = self.post
+        fetched.return_value.__exit__.return_value = False
+        self.exit = fetched.return_value.__exit__
+        self.patch('connection')
+        self.parse_video = self.patch('recipe_parser.parse_video', return_value=self.from_video)
+        self.parse_caption = self.patch('recipe_parser.parse_caption', return_value=self.from_caption)
+
+    def patch(self, target, **kwargs):
+        patcher = mock.patch(f'tasks.save_caption.{target}', new_callable=mock.MagicMock, **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def run_task(self):
+        _save_caption(self.recipe.pk, self.recipe.url)
+        self.recipe.refresh_from_db()
+
+    def test_uses_the_video_while_it_still_exists(self):
+        self.parse_video.side_effect = lambda *args: self.exit.assert_not_called() or self.from_video
+        self.run_task()
+        self.parse_video.assert_called_once_with(self.video, 'So good!')
+        self.parse_caption.assert_not_called()
+        self.assertEqual(self.recipe.name, 'Garlic rice')
+        self.assertEqual(self.recipe.steps, self.from_video.steps)
+        self.assertEqual(self.recipe.caption, 'So good!')
+
+    def test_works_without_a_caption(self):
+        self.post.caption = ''
+        self.run_task()
+        self.assertEqual(self.recipe.name, 'Garlic rice')
+
+    def test_keeps_the_cooks_name(self):
+        Recipe.objects.filter(pk=self.recipe.pk).update(name='My rice')
+        self.run_task()
+        self.assertEqual(self.recipe.name, 'My rice')
+
+    def test_falls_back_to_the_caption_without_a_video(self):
+        self.post.download_video.return_value = None
+        self.run_task()
+        self.parse_video.assert_not_called()
+        self.assertEqual(self.recipe.name, 'Rice')
+
+    def test_falls_back_to_the_caption_when_parsing_fails(self):
+        self.parse_video.return_value = None
+        self.run_task()
+        self.parse_caption.assert_called_once_with('So good!')
+        self.assertEqual(self.recipe.name, 'Rice')
+
+    def test_falls_back_to_the_caption_after_an_unexpected_error(self):
+        self.post.download_video.side_effect = RuntimeError('boom')
+        with self.assertLogs('tasks.save_caption', 'ERROR'):
+            self.run_task()
+        self.assertEqual(self.recipe.name, 'Rice')
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_downloads_nothing_without_a_key(self):
+        self.run_task()
+        self.post.download_video.assert_not_called()
+        self.assertEqual(self.recipe.name, 'Rice')
+
+    def test_no_video_and_no_caption(self):
+        self.post.caption = ''
+        self.post.download_video.return_value = None
+        self.run_task()
+        self.parse_caption.assert_not_called()
+        self.assertEqual((self.recipe.name, self.recipe.steps), ('', []))
 
 
 @override_settings(AI_PROVIDER='groq', GROQ_API_KEY='test-key', GROQ_MODEL='test-model')
