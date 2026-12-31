@@ -175,3 +175,22 @@ REST_FRAMEWORK = {
         ['rest_framework.renderers.BrowsableAPIRenderer'] if DEBUG else []
     ),
 }
+
+
+# Logging: Django's defaults hide our own INFO messages, so send them to the
+# console (the runserver terminal) too.
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {'format': '{asctime} {levelname} {name}: {message}', 'style': '{'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'simple'},
+    },
+    'loggers': {
+        'tasks': {'handlers': ['console'], 'level': 'INFO'},
+        'ai_providers': {'handlers': ['console'], 'level': 'INFO'},
+    },
+}

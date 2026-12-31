@@ -38,6 +38,7 @@ def _parse_video(post: Post) -> ParsedRecipe | None:
     """
     try:
         if not recipe_parser.can_parse_video():
+            logger.warning('Video parsing is disabled for this provider.')
             return None
         video = post.download_video()
         return recipe_parser.parse_video(video, post.caption) if video else None
