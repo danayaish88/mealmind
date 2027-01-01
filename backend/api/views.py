@@ -5,7 +5,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from tasks import save_caption_in_background
+from tasks import save_post_in_background
 
 from .models import Recipe, SavedRecipe
 from .serializers import RecipeSerializer
@@ -64,7 +64,7 @@ class RecipeViewSet(
             if recipe.url:
                 # Only once the recipe is committed, so the task can find it.
                 transaction.on_commit(
-                    lambda: save_caption_in_background(recipe.pk, recipe.url)
+                    lambda: save_post_in_background(recipe.pk, recipe.url)
                 )
         recipe.saved_at = save.saved_at
 

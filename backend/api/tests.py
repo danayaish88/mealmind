@@ -219,7 +219,7 @@ class RecipesTests(SupabaseTestCase):
 
     def test_create_recipe_reads_caption_in_background(self):
         url = 'https://www.tiktok.com/@cook/video/123'
-        with mock.patch('api.views.save_caption_in_background') as start:
+        with mock.patch('api.views.save_post_in_background') as start:
             with self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post(
                     '/api/me/recipes/',
@@ -233,7 +233,7 @@ class RecipesTests(SupabaseTestCase):
         start.assert_called_once_with(response.json()['id'], url)
 
     def test_create_recipe_without_url_reads_no_caption(self):
-        with mock.patch('api.views.save_caption_in_background') as start:
+        with mock.patch('api.views.save_post_in_background') as start:
             with self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post(
                     '/api/me/recipes/',
@@ -256,7 +256,7 @@ class RecipesTests(SupabaseTestCase):
 
     def test_create_recipe_from_just_a_link(self):
         url = 'https://www.instagram.com/reel/abc/'
-        with mock.patch('api.views.save_caption_in_background') as start:
+        with mock.patch('api.views.save_post_in_background') as start:
             with self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post('/api/me/recipes/', {'url': url}, format='json', **self.auth())
         self.assertEqual(response.status_code, 201)

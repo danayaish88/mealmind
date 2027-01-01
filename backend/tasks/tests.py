@@ -13,7 +13,7 @@ from api.models import Recipe
 
 from .fetch_post import MAX_DURATION, Video, fetched_post
 from .recipe_parser import RECIPE_SCHEMA, ParsedRecipe, can_parse_video, parse_caption, parse_video
-from .save_caption import _save_caption
+from .save_post import _save_post
 
 
 class FetchedPostTests(SimpleTestCase):
@@ -134,7 +134,7 @@ def fake_post(caption):
     fetched = mock.MagicMock()
     fetched.return_value.__enter__.return_value = None if caption is None else mock.Mock(caption=caption)
     fetched.return_value.__exit__.return_value = False
-    return mock.patch('tasks.save_caption.fetched_post', fetched)
+    return mock.patch('tasks.save_post.fetched_post', fetched)
 
 
 @override_settings(GROQ_API_KEY='', GEMINI_API_KEY='')
@@ -147,20 +147,20 @@ class SaveCaptionTests(TestCase):
             url='https://www.tiktok.com/@cook/video/123',
         )
         # The task closes its thread's connection; here that's the test's own.
-        patcher = mock.patch('tasks.save_caption.connection')
+        patcher = mock.patch('tasks.save_post.connection')
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_saves_the_caption(self):
         with fake_post('Beef tacos'):
-            _save_caption(self.recipe.pk, self.recipe.url)
+            _save_post(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
 
     def test_failure_leaves_caption_empty(self):
         with fake_post(None), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption') as parse:
-            _save_caption(self.recipe.pk, self.recipe.url)
+                mock.patch('tasks.save_post.recipe_parser.parse_caption') as parse:
+            _save_post(self.recipe.pk, self.recipe.url)
         parse.assert_not_called()
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, '')
@@ -173,8 +173,8 @@ class SaveCaptionTests(TestCase):
             servings=4,
         )
         with fake_post('Beef tacos'), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=parsed) as parse:
-            _save_caption(self.recipe.pk, self.recipe.url)
+                mock.patch('tasks.save_post.recipe_parser.parse_caption', return_value=parsed) as parse:
+            _save_post(self.recipe.pk, self.recipe.url)
         parse.assert_called_once_with('Beef tacos')
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
@@ -188,8 +188,8 @@ class SaveCaptionTests(TestCase):
         self.recipe.save()
         parsed = ParsedRecipe(name='Beef tacos', tag='Beef', minutes=25, difficulty='medium')
         with fake_post('Beef tacos'), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=parsed):
-            _save_caption(self.recipe.pk, self.recipe.url)
+                mock.patch('tasks.save_post.recipe_parser.parse_caption', return_value=parsed):
+            _save_post(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
         self.assertEqual(
             (self.recipe.name, self.recipe.tag, self.recipe.minutes, self.recipe.difficulty),
@@ -198,8 +198,8 @@ class SaveCaptionTests(TestCase):
 
     def test_parse_failure_keeps_the_caption(self):
         with fake_post('Beef tacos'), \
-                mock.patch('tasks.save_caption.recipe_parser.parse_caption', return_value=None):
-            _save_caption(self.recipe.pk, self.recipe.url)
+                mock.patch('tasks.save_post.recipe_parser.parse_caption', return_value=None):
+            _save_post(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.caption, 'Beef tacos')
         self.assertEqual(self.recipe.ingredients, [])
@@ -226,12 +226,12 @@ class SaveVideoTests(TestCase):
         self.parse_caption = self.patch('recipe_parser.parse_caption', return_value=self.from_caption)
 
     def patch(self, target, **kwargs):
-        patcher = mock.patch(f'tasks.save_caption.{target}', new_callable=mock.MagicMock, **kwargs)
+        patcher = mock.patch(f'tasks.save_post.{target}', new_callable=mock.MagicMock, **kwargs)
         self.addCleanup(patcher.stop)
         return patcher.start()
 
     def run_task(self):
-        _save_caption(self.recipe.pk, self.recipe.url)
+        _save_post(self.recipe.pk, self.recipe.url)
         self.recipe.refresh_from_db()
 
     def test_uses_the_video_while_it_still_exists(self):
@@ -267,7 +267,7 @@ class SaveVideoTests(TestCase):
 
     def test_falls_back_to_the_caption_after_an_unexpected_error(self):
         self.post.download_video.side_effect = RuntimeError('boom')
-        with self.assertLogs('tasks.save_caption', 'ERROR'):
+        with self.assertLogs('tasks.save_post', 'ERROR'):
             self.run_task()
         self.assertEqual(self.recipe.name, 'Rice')
 

@@ -19,35 +19,19 @@ from .recipe_parser import ParsedRecipe
 logger = logging.getLogger(__name__)
 
 
-def save_caption_in_background(recipe_id: int, url: str) -> threading.Thread:
-    """Start _save_caption on its own thread, and return at once.
+def save_post_in_background(recipe_id: int, url: str) -> threading.Thread:
+    """Start _save_post on its own thread, and return at once.
 
     Called from the (synchronous) recipe POST after its transaction commits.
     """
     thread = threading.Thread(
-        target=_save_caption, args=(recipe_id, url), name=f'caption-{recipe_id}', daemon=True
+        target=_save_post, args=(recipe_id, url), name=f'post-{recipe_id}', daemon=True
     )
     thread.start()
     return thread
 
 
-def _parse_video(post: Post) -> ParsedRecipe | None:
-    """Parse the post's video together with its caption, or return None if that fails.
-
-    Nothing that goes wrong here may stop the caption from being parsed on its own.
-    """
-    try:
-        if not recipe_parser.can_parse_video():
-            logger.warning('Video parsing is disabled for this provider.')
-            return None
-        video = post.download_video()
-        return recipe_parser.parse_video(video, post.caption) if video else None
-    except Exception:
-        logger.exception('Reading the video of %s failed.', post.url)
-        return None
-
-
-def _save_caption(recipe_id: int, url: str) -> None:
+def _save_post(recipe_id: int, url: str) -> None:
     """Store the caption of the recipe's post, then parse the post into a recipe.
 
     The recipe comes from the video and the caption together. If the video can't
@@ -90,6 +74,22 @@ def _save_caption(recipe_id: int, url: str) -> None:
                     fields[key] = value
             Recipe.objects.filter(pk=recipe_id).update(**fields)
     except Exception:
-        logger.exception('Caption task failed.', extra={'recipe_id': recipe_id})
+        logger.exception('Post task failed.', extra={'recipe_id': recipe_id})
     finally:
         connection.close()
+
+
+def _parse_video(post: Post) -> ParsedRecipe | None:
+    """Parse the post's video together with its caption, or return None if that fails.
+
+    Nothing that goes wrong here may stop the caption from being parsed on its own.
+    """
+    try:
+        if not recipe_parser.can_parse_video():
+            logger.warning('Video parsing is disabled for this provider.')
+            return None
+        video = post.download_video()
+        return recipe_parser.parse_video(video, post.caption) if video else None
+    except Exception:
+        logger.exception('Reading the video of %s failed.', post.url)
+        return None
